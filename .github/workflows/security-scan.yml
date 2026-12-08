@@ -215,6 +215,7 @@ jobs:
         if: always()
         with:
           sarif_file: trivy-${{ matrix.service }}.sarif
+          category: trivy-${{ matrix.service }}
 
   semgrep-sast:
     name: Semgrep SAST (All Languages)
@@ -278,12 +279,9 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-      - name: local-php-security-checker
-        run: |
-          curl -sL https://github.com/fabpot/local-php-security-checker/releases/download/v2.0.6/local-php-security-checker_linux_amd64 \
-            -o /usr/local/bin/local-php-security-checker
-          chmod +x /usr/local/bin/local-php-security-checker
-          cd services/review-service && local-php-security-checker
+          tools: composer:v2
+      - name: composer audit (review-service)
+        run: cd services/review-service && composer audit --locked --no-interaction
 
   secret-detection:
     name: Secret Detection (Gitleaks)

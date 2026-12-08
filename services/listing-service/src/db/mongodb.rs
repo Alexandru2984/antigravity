@@ -78,22 +78,18 @@ impl MongoRepo {
         let indexes = vec![
             IndexModel::builder()
                 .keys(doc! { "category": 1, "status": 1, "created_at": -1 })
-                .options(IndexOptions::builder().background(true).build())
                 .build(),
             IndexModel::builder()
                 .keys(doc! { "seller_id": 1, "status": 1 })
-                .options(IndexOptions::builder().background(true).build())
                 .build(),
             IndexModel::builder()
                 .keys(doc! { "location.city": 1 })
-                .options(IndexOptions::builder().background(true).build())
                 .build(),
             IndexModel::builder()
                 .keys(doc! { "expires_at": 1 })
                 .options(
                     IndexOptions::builder()
                         .expire_after(std::time::Duration::from_secs(0))
-                        .background(true)
                         .build(),
                 )
                 .build(),
