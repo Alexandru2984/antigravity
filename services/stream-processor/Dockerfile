@@ -1,4 +1,4 @@
-FROM hseeberger/scala-sbt:17.0.2_1.6.2_3.1.1 AS builder
+FROM sbtscala/scala-sbt:eclipse-temurin-jammy-17.0.10_7_1.9.9_2.13.13 AS builder
 WORKDIR /app
 COPY build.sbt .scalafmt.conf ./
 COPY project ./project
