@@ -40,7 +40,11 @@ async function bootstrap() {
     addContentTypeParser: (
       ct: RegExp,
       opts: { parseAs: 'buffer'; bodyLimit: number },
-      handler: (req: unknown, body: Buffer, done: (e: Error | null, b: Buffer) => void) => void,
+      handler: (
+        req: unknown,
+        body: Buffer,
+        done: (e: Error | null, b: Buffer) => void,
+      ) => void,
     ) => void;
   };
   fastify.addContentTypeParser(

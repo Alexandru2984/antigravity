@@ -72,15 +72,20 @@ describe('ComputeController', () => {
     delete process.env.LISTING_SERVICE_URL;
   });
 
-  function publicMetadata(methodName: keyof ComputeController) {
-    return Reflect.getMetadata(
-      IS_PUBLIC_KEY,
-      ComputeController.prototype[methodName],
+  function controllerMethod(methodName: keyof ComputeController): object {
+    const descriptor = Object.getOwnPropertyDescriptor(
+      ComputeController.prototype,
+      methodName,
     );
+    return descriptor?.value as object;
+  }
+
+  function publicMetadata(methodName: keyof ComputeController) {
+    return Reflect.getMetadata(IS_PUBLIC_KEY, controllerMethod(methodName));
   }
 
   function throttleMetadata(methodName: keyof ComputeController) {
-    const method = ComputeController.prototype[methodName];
+    const method = controllerMethod(methodName);
     return {
       limit: Reflect.getMetadata(THROTTLER_LIMIT_DEFAULT, method),
       ttl: Reflect.getMetadata(THROTTLER_TTL_DEFAULT, method),
@@ -120,7 +125,7 @@ describe('ComputeController', () => {
       category: 'electronics',
     });
 
-    expect(mockedAxios.post).toHaveBeenCalledWith(
+    expect(mockedAxios.post.mock.calls).toContainEqual([
       'http://listing-service:4002/listings',
       expect.objectContaining({
         title: 'MacBook Pro M3',
@@ -132,7 +137,7 @@ describe('ComputeController', () => {
           'x-internal-service-token': 'test-internal-token',
         }),
       }),
-    );
+    ]);
   });
 
   it('rate limits polyglot transactions', () => {

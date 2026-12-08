@@ -38,15 +38,20 @@ describe('ProxyController', () => {
     );
   }
 
-  function publicMetadata(methodName: keyof ProxyController) {
-    return Reflect.getMetadata(
-      IS_PUBLIC_KEY,
-      ProxyController.prototype[methodName],
+  function controllerMethod(methodName: keyof ProxyController): object {
+    const descriptor = Object.getOwnPropertyDescriptor(
+      ProxyController.prototype,
+      methodName,
     );
+    return descriptor?.value as object;
+  }
+
+  function publicMetadata(methodName: keyof ProxyController) {
+    return Reflect.getMetadata(IS_PUBLIC_KEY, controllerMethod(methodName));
   }
 
   function throttleMetadata(methodName: keyof ProxyController) {
-    const method = ProxyController.prototype[methodName];
+    const method = controllerMethod(methodName);
     return {
       limit: Reflect.getMetadata(THROTTLER_LIMIT_DEFAULT, method),
       ttl: Reflect.getMetadata(THROTTLER_TTL_DEFAULT, method),
