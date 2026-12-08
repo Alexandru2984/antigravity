@@ -1,6 +1,7 @@
 name: Security Scan — All Services
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
   schedule:
@@ -186,6 +187,7 @@ jobs:
     name: Trivy (Container Scanning)
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         service:
           - api-gateway
@@ -209,7 +211,7 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: 1
       - name: Upload results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: trivy-${{ matrix.service }}.sarif
@@ -231,7 +233,7 @@ jobs:
             --sarif > semgrep.sarif \
             --error \
             services/ libs/ frontend/
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: semgrep.sarif
@@ -245,7 +247,7 @@ jobs:
       # Node.js / frontend
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - name: npm audit (gateway)
         run: cd services/api-gateway && npm audit --audit-level=high
       - name: npm audit (frontend)
