@@ -11,8 +11,8 @@ pub fn xxhash32(data: []const u8, seed: u32) u32 {
     const PRIME5: u32 = 0x165667B1;
 
     var len: usize = data.len;
-    var p: usize   = 0;
-    var h32: u32   = undefined;
+    var p: usize = 0;
+    var h32: u32 = undefined;
 
     if (len >= 16) {
         var v1 = seed +% PRIME1 +% PRIME2;
@@ -21,7 +21,7 @@ pub fn xxhash32(data: []const u8, seed: u32) u32 {
         var v4 = seed -% PRIME1;
 
         while (p + 16 <= data.len) : (p += 16) {
-            const d = data[p..p+16];
+            const d = data[p .. p + 16];
             v1 = std.math.rotl(u32, v1 +% (@as(u32, @bitCast(d[0..4].*)) *% PRIME2), 13) *% PRIME1;
             v2 = std.math.rotl(u32, v2 +% (@as(u32, @bitCast(d[4..8].*)) *% PRIME2), 13) *% PRIME1;
             v3 = std.math.rotl(u32, v3 +% (@as(u32, @bitCast(d[8..12].*)) *% PRIME2), 13) *% PRIME1;
@@ -41,7 +41,7 @@ pub fn xxhash32(data: []const u8, seed: u32) u32 {
     h32 +%= @as(u32, @intCast(data.len));
 
     while (p + 4 <= data.len) : (p += 4) {
-        const word = @as(u32, @bitCast(data[p..p+4].*));
+        const word = @as(u32, @bitCast(data[p .. p + 4].*));
         h32 = std.math.rotl(u32, h32 +% word *% PRIME3, 17) *% PRIME4;
     }
     while (p < data.len) : (p += 1) {

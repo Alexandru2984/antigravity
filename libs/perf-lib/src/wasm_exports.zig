@@ -17,8 +17,7 @@ export fn score_listing(price_cents: u32, age_seconds: u32) f32 {
 }
 
 /// Levenshtein distance (typo tolerance for search)
-export fn levenshtein(a_ptr: [*]const u8, a_len: usize,
-                      b_ptr: [*]const u8, b_len: usize) u32 {
+export fn levenshtein(a_ptr: [*]const u8, a_len: usize, b_ptr: [*]const u8, b_len: usize) u32 {
     // Static buffers — safe for WASM freestanding (no heap allocator)
     var dp0: [512]u32 = undefined;
     var dp1: [512]u32 = undefined;
@@ -34,7 +33,7 @@ export fn levenshtein(a_ptr: [*]const u8, a_len: usize,
             const cost: u32 = if (ca == cb) 0 else 1;
             dp1[j + 1] = @min(dp1[j] + 1, @min(dp0[j + 1] + 1, dp0[j] + cost));
         }
-        @memcpy(dp0[0..b.len+1], dp1[0..b.len+1]);
+        @memcpy(dp0[0 .. b.len + 1], dp1[0 .. b.len + 1]);
     }
 
     return dp0[b.len];
