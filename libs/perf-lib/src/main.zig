@@ -41,7 +41,7 @@ pub fn xxhash32(data: []const u8, seed: u32) u32 {
     h32 +%= @as(u32, @intCast(data.len));
 
     while (p + 4 <= data.len) : (p += 4) {
-        const word = @as(u32, @bitCast(data[p .. p + 4].*));
+        const word = std.mem.readInt(u32, data[p..][0..4], .little);
         h32 = std.math.rotl(u32, h32 +% word *% PRIME3, 17) *% PRIME4;
     }
     while (p < data.len) : (p += 1) {
