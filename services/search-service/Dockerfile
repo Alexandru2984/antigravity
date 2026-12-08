@@ -9,7 +9,8 @@ RUN mvn package -Dspring.profiles.active=test -q
 
 # ── Runner ─────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine AS runner
-RUN apk add --no-cache wget \
+RUN apk upgrade --no-cache \
+  && apk add --no-cache wget \
   && addgroup -S polymarket \
   && adduser -S search -G polymarket
 WORKDIR /app

@@ -49,7 +49,7 @@ RUN mix release
 # ── Stage 2: runtime ────────────────────────────────────────────
 FROM alpine:3.24 AS runner
 
-RUN apk add --no-cache libstdc++ openssl ncurses-libs
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++ openssl ncurses-libs
 
 WORKDIR /app
 

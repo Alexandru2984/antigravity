@@ -19,7 +19,7 @@ RUN cargo build --release --bin listing-service
 
 # ── Stage 3: Runtime ────────────────────────────────────────────
 FROM alpine:3.22 AS runner
-RUN apk add --no-cache libstdc++ librdkafka ca-certificates
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++ librdkafka ca-certificates
 
 WORKDIR /app
 RUN addgroup -S polymarket && adduser -S listing -G polymarket

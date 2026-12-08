@@ -18,15 +18,20 @@ COPY --from=test /tmp/tests-passed /tmp/tests-passed
 RUN dotnet publish -c Release -o /publish --no-restore
 
 # ── Runtime stage ─────────────────────────────────────────────
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:8.0-alpine AS runtime
 WORKDIR /app
 
-# Non-root user
-RUN id -u app >/dev/null 2>&1 || (useradd -r -s /bin/false app && chown app:app /app)
+# Upgrade OS packages, install ICU for globalization, and create non-root user
+RUN apk upgrade --no-cache \
+    && apk add --no-cache icu-libs \
+    && addgroup -S app \
+    && adduser -S app -G app \
+    && chown -R app:app /app
 USER app
 
 COPY --from=builder --chown=app:app /publish .
 
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
 ENV ASPNETCORE_URLS=http://0.0.0.0:4006
 ENV PORT=4006
 EXPOSE 4006

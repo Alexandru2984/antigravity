@@ -7,7 +7,7 @@ RUN gradle test buildFatJar --no-daemon
 
 # ── Runner ─────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine AS runner
-RUN addgroup -S polymarket && adduser -S profile -G polymarket
+RUN apk upgrade --no-cache && addgroup -S polymarket && adduser -S profile -G polymarket
 WORKDIR /app
 COPY --from=builder --chown=profile:polymarket /app/build/libs/profile-service-fat.jar ./app.jar
 USER profile

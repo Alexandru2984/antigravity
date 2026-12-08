@@ -26,8 +26,8 @@ RUN cmake -DCMAKE_BUILD_TYPE=Release -S . -B build && \
 # ── Runtime stage ─────────────────────────────────────────────
 FROM ubuntu:24.04 AS runtime
 
-RUN apt-get update && apt-get install -y \
-    libvips libcurl4 librdkafka1 librdkafka++1 libjsoncpp25 libssl3 libc-ares2 wget \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
+    libvips libcurl4 librdkafka1 librdkafka++1 libjsoncpp25 libssl3 libc-ares2 wget ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -r -s /bin/false app
 
