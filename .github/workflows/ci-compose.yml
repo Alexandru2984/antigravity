@@ -256,7 +256,7 @@ jobs:
               sys.exit(1)
 
           transaction_match = re.search(
-              r"@Post\('transaction'\)\s*async executeTransaction",
+              r"@Post\('transaction'\)(?:\s*@[^\n]+)*\s*async executeTransaction",
               source,
           )
           if not transaction_match:
@@ -265,7 +265,7 @@ jobs:
 
           before_transaction = source[:transaction_match.start()]
           previous_method_block = before_transaction.split('\n\n')[-1]
-          if '@Public()' in previous_method_block:
+          if '@Public()' in previous_method_block or '@Public()' in transaction_match.group(0):
               print('polyglot mesh transaction must not be public')
               sys.exit(1)
           PY
