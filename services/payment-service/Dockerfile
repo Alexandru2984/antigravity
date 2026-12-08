@@ -24,8 +24,7 @@ WORKDIR /app
 # Upgrade OS packages, install ICU for globalization, and create non-root user
 RUN apk upgrade --no-cache \
     && apk add --no-cache icu-libs \
-    && addgroup -S app \
-    && adduser -S app -G app \
+    && (id -u app >/dev/null 2>&1 || (addgroup -S app && adduser -S app -G app)) \
     && chown -R app:app /app
 USER app
 

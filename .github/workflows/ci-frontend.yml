@@ -106,7 +106,7 @@ jobs:
 
   e2e:
     name: Playwright E2E
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: build-test
     if: github.ref == 'refs/heads/main'
     steps:

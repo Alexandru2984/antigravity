@@ -1,5 +1,4 @@
-from ml_service.main import app
-from ml_service.main import ListingSignal, recommendations_for
+from ml_service.main import ListingSignal, app, recommendations_for
 
 
 def test_health_route_registered() -> None:

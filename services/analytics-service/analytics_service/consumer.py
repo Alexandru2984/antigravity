@@ -4,6 +4,7 @@ import logging
 import os
 
 from aiokafka import AIOKafkaConsumer
+from clickhouse_driver.errors import Error as ClickHouseError
 
 from analytics_service.clickhouse import get_clickhouse_client
 
@@ -118,7 +119,7 @@ async def handle_event(topic: str, payload: dict):
                 )],
             )
         logger.debug("Inserted event: topic=%s", topic)
-    except Exception as e:
+    except (ClickHouseError, OSError, TypeError, ValueError) as e:
         logger.error("ClickHouse insert error for topic %s: %s", topic, e)
 
 
@@ -126,7 +127,7 @@ def price_to_cents(value: object) -> int | None:
     if value is None:
         return None
     if not isinstance(value, int | float | str):
-        raise ValueError("amount must be numeric")
+        raise TypeError("amount must be numeric")
     return round(float(value) * 100)
 
 
