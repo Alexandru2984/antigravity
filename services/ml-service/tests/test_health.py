@@ -13,7 +13,7 @@ def test_health_and_ready_routes_registered() -> None:
 
 
 def test_graph_recommendation_routes_registered() -> None:
-    paths = {getattr(route, "path", None) for route in app.routes}
+    paths = set(app.openapi()["paths"])
 
     assert "/ml/recommendations/{user_id}" in paths
     assert "/ml/events/view" in paths

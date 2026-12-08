@@ -10,7 +10,7 @@ def test_ready_route_registered() -> None:
 
 
 def test_analytics_routes_registered() -> None:
-    paths = {getattr(route, "path", None) for route in app.routes}
+    paths = set(app.openapi()["paths"])
 
     assert "/analytics/overview" in paths
     assert "/analytics/listings" in paths
