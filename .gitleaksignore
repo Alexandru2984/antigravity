@@ -1,0 +1,6 @@
+# Historical commits remediated or verified non-secret (placeholder/local-dev only)
+3228757839854a999d5d0c4e204566c9fbf364d2:.env.bak.20260527-120414:private-key:1
+530297215c591ef8e76c4913683137505fde84a6:services/payment-service/Program.cs:stripe-access-token:19
+7466c6f018d8c9db0386d93016c160f480e3bfd3:scripts/seed.sh:curl-auth-user:147
+7466c6f018d8c9db0386d93016c160f480e3bfd3:services/api-gateway/README.md:generic-api-key:5
+12a51ec57ce207d8ce6cd345dc955b00543b2aa7:.github/workflows/ci-payment.yml:stripe-access-token:48

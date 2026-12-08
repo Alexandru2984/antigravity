@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"flag"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -225,7 +226,16 @@ func main() {
 
 	port := getEnv("PORT", "4008")
 	log.Printf("🚀 feed-service running on :%s", port)
-	if err := http.ListenAndServe(":"+port, r); err != nil {
+	srv := &http.Server{
+		Addr:              ":" + port,
+		Handler:           r,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		log.Fatalf("Listen error: %v", err)
+	}
+	if err := srv.Serve(ln); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
 }

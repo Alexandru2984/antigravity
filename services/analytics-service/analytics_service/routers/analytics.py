@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from analytics_service.clickhouse import clickhouse_database, get_clickhouse_client
+from analytics_service.clickhouse import get_clickhouse_client
 
 router = APIRouter()
 
@@ -8,13 +8,12 @@ router = APIRouter()
 @router.get("/overview")
 async def overview():
     ch = get_clickhouse_client()
-    database = clickhouse_database()
-    rows = ch.execute(f"""
+    rows = ch.execute("""
         SELECT
             event_type,
             count() AS total,
             countIf(created_at >= now() - INTERVAL 24 HOUR) AS last_24h
-        FROM {database}.events
+        FROM events
         GROUP BY event_type
         ORDER BY total DESC
     """)
@@ -24,12 +23,11 @@ async def overview():
 @router.get("/listings")
 async def listings_stats(days: int = 7):
     ch = get_clickhouse_client()
-    database = clickhouse_database()
-    rows = ch.execute(f"""
+    rows = ch.execute("""
         SELECT
             toDate(created_at) AS day,
             count() AS listings_created
-        FROM {database}.events
+        FROM events
         WHERE event_type = 'listing_created'
           AND created_at >= now() - INTERVAL %(days)s DAY
         GROUP BY day
@@ -41,13 +39,12 @@ async def listings_stats(days: int = 7):
 @router.get("/payments")
 async def payments_stats(days: int = 7):
     ch = get_clickhouse_client()
-    database = clickhouse_database()
-    rows = ch.execute(f"""
+    rows = ch.execute("""
         SELECT
             toDate(created_at)  AS day,
             count()              AS transactions,
             sum(coalesce(amount_cents, 0)) / 100 AS total_amount
-        FROM {database}.events
+        FROM events
         WHERE event_type = 'payment_processed'
           AND created_at >= now() - INTERVAL %(days)s DAY
         GROUP BY day

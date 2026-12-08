@@ -51,7 +51,10 @@ export class StatusController {
           };
         } catch (e: any) {
           console.error(
-            `Failed status check for ${s.name} at http://${s.host}:${s.queryPort}:`,
+            'Failed status check for %s at http://%s:%d:',
+            s.name,
+            s.host,
+            s.queryPort,
             e.message || e,
           );
           return { name: s.name, port: s.port, status: 'offline' };

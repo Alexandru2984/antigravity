@@ -9,7 +9,7 @@ export default function PolyglotDashboard() {
 
   const fetchStatus = async () => {
     try {
-      const res = await fetch('http://polyglot.micutu.com/api/v1/polyglot-status');
+      const res = await fetch('https://polyglot.micutu.com/api/v1/polyglot-status');
       if (!res.ok) {
         throw new Error(`HTTP error! status: ${res.status}`);
       }
@@ -26,7 +26,7 @@ export default function PolyglotDashboard() {
     setIsComputing(true);
     try {
       const values = input.split(',').map(n => parseFloat(n.trim()));
-      const res = await fetch('http://polyglot.micutu.com/api/v1/polyglot-compute', {
+      const res = await fetch('https://polyglot.micutu.com/api/v1/polyglot-compute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ values })
