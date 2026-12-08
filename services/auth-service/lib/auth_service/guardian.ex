@@ -1,4 +1,7 @@
 defmodule AuthService.Guardian do
+  @moduledoc """
+  Guardian implementation for signing and verifying RS256 access tokens.
+  """
   use Guardian, otp_app: :auth_service
 
   alias AuthService.Accounts.User

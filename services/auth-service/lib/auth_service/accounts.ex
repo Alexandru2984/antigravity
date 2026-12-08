@@ -2,10 +2,12 @@ defmodule AuthService.Accounts do
   @moduledoc """
   The Accounts context — user registration, login, token management.
   """
-  alias AuthService.{Repo, Guardian}
   alias AuthService.Accounts.User
-  alias AuthService.{RedisPool, Token}
+  alias AuthService.Guardian
   alias AuthService.Kafka.Producer, as: KafkaProducer
+  alias AuthService.RedisPool
+  alias AuthService.Repo
+  alias AuthService.Token
 
   # 30 days
   @refresh_token_ttl_seconds 30 * 24 * 60 * 60

@@ -1,4 +1,8 @@
 defmodule AuthServiceWeb do
+  @moduledoc """
+  Entrypoint for defining AuthService web controllers and routers.
+  """
+
   def controller do
     quote do
       use Phoenix.Controller,

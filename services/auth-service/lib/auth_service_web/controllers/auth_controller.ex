@@ -2,7 +2,9 @@ defmodule AuthServiceWeb.AuthController do
   use AuthServiceWeb, :controller
 
   alias AuthService.Accounts
+  alias AuthService.Accounts.User
   alias AuthService.Guardian
+  alias AuthService.Repo
 
   # ── POST /auth/register ─────────────────────────────────────
   def register(conn, params) do
@@ -70,8 +72,6 @@ defmodule AuthServiceWeb.AuthController do
     token = extract_bearer(conn)
     case Guardian.decode_and_verify(token) do
       {:ok, claims} ->
-        alias AuthService.Repo
-        alias AuthService.Accounts.User
         user = Repo.get(User, claims["sub"])
         conn
         |> put_status(:ok)

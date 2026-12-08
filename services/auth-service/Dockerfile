@@ -47,7 +47,7 @@ RUN mix compile
 RUN mix release
 
 # ── Stage 2: runtime ────────────────────────────────────────────
-FROM alpine:3.19 AS runner
+FROM alpine:3.24 AS runner
 
 RUN apk add --no-cache libstdc++ openssl ncurses-libs
 

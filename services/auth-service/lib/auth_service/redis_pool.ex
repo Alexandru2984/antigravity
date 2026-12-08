@@ -38,6 +38,9 @@ defmodule AuthService.RedisPool do
 end
 
 defmodule AuthService.RedisWorker do
+  @moduledoc """
+  Poolboy GenServer worker owning a single Redix connection.
+  """
   use GenServer
 
   def start_link(_opts) do
