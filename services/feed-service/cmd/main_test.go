@@ -84,7 +84,9 @@ func TestNormalizePagination(t *testing.T) {
 }
 
 func TestRequireGatewayUserRequiresConfiguredToken(t *testing.T) {
-	os.Unsetenv("INTERNAL_SERVICE_TOKEN")
+	if err := os.Unsetenv("INTERNAL_SERVICE_TOKEN"); err != nil {
+		t.Fatalf("Unsetenv: %v", err)
+	}
 
 	req := httptest.NewRequest(http.MethodPost, "/feed/follow/seller-1", nil)
 	res := httptest.NewRecorder()

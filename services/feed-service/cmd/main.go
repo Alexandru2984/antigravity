@@ -72,7 +72,7 @@ func getEnv(key, def string) string {
 
 func (a *App) health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "feed-service"})
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "feed-service"})
 }
 
 func (a *App) getFeed(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +93,7 @@ func (a *App) getFeed(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(FeedResponse{
+	_ = json.NewEncoder(w).Encode(FeedResponse{
 		Items: items,
 		Total: len(items),
 		Page:  page,
@@ -128,8 +128,12 @@ func (a *App) fetchFromCache(ctx context.Context, key string, page, limit int) [
 
 	items := make([]FeedItem, 0, len(results))
 	for _, z := range results {
+		raw, ok := z.Member.(string)
+		if !ok {
+			continue
+		}
 		var item FeedItem
-		if err := json.Unmarshal([]byte(z.Member.(string)), &item); err == nil {
+		if err := json.Unmarshal([]byte(raw), &item); err == nil {
 			item.Score = z.Score
 			items = append(items, item)
 		}
@@ -151,7 +155,7 @@ func (a *App) followSeller(w http.ResponseWriter, r *http.Request) {
 	a.redis.Expire(ctx, key, 90*24*time.Hour)
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"followed": true})
+	_ = json.NewEncoder(w).Encode(map[string]bool{"followed": true})
 }
 
 func (a *App) unfollowSeller(w http.ResponseWriter, r *http.Request) {
@@ -166,7 +170,7 @@ func (a *App) unfollowSeller(w http.ResponseWriter, r *http.Request) {
 	a.redis.SRem(ctx, key, sellerID)
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"followed": false})
+	_ = json.NewEncoder(w).Encode(map[string]bool{"followed": false})
 }
 
 func requireGatewayUser(w http.ResponseWriter, r *http.Request) (string, bool) {
@@ -233,7 +237,7 @@ func runHealthCheck() {
 	if err != nil {
 		os.Exit(1)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		os.Exit(1)
 	}
