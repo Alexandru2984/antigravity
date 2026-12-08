@@ -12,29 +12,50 @@ on:
 jobs:
   test:
     name: Build & Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake libboost-all-dev libssl-dev libjsoncpp-dev \
-            uuid-dev zlib1g-dev libpq-dev libjpeg-dev libvips-dev librdkafka-dev \
-            libdrogon-dev libcurl4-openssl-dev clang-tidy
+          sudo apt-get install -y cmake ninja-build g++ pkg-config \
+            libssl-dev libjsoncpp-dev uuid-dev zlib1g-dev libc-ares-dev \
+            libvips-dev librdkafka-dev libcurl4-openssl-dev clang-tidy
+
+      - name: Cache Drogon v1.9.6
+        id: cache-drogon
+        uses: actions/cache@v4
+        with:
+          path: /tmp/drogon-install
+          key: drogon-v1.9.6-ubuntu-24.04
+
+      - name: Build Drogon v1.9.6
+        if: steps.cache-drogon.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch v1.9.6 https://github.com/drogonframework/drogon.git /tmp/drogon-src
+          cd /tmp/drogon-src
+          git submodule update --init
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/tmp/drogon-install \
+            -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF
+          cmake --build build --parallel "$(nproc)"
+          cmake --install build
 
       - name: Configure CMake
         run: |
           cd services/image-service
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH=/tmp/drogon-install \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
       - name: clang-tidy (lint)
         run: |
           cd services/image-service
-          clang-tidy src/*.cpp -p build -- -Isrc -Ibuild/_deps/drogon-src/lib/inc 2>&1 | head -50
+          clang-tidy src/*.cpp -p build 2>&1 | head -50
 
       - name: Build
-        run: cd services/image-service && cmake --build build --parallel 4
+        run: cd services/image-service && cmake --build build --parallel "$(nproc)"
 
       - name: Run tests
         run: cd services/image-service && test -x ./build/image-service
