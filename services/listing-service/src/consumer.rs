@@ -63,8 +63,9 @@ pub async fn run(consumer: StreamConsumer, state: AppState) {
         let message = match consumer.recv().await {
             Ok(message) => message,
             Err(error) => {
+                // librdkafka reconnects by itself and queues one error per attempt.
+                // Waiting here would delay the events behind them after an outage.
                 tracing::warn!(%error, "events are unavailable");
-                tokio::time::sleep(Duration::from_secs(5)).await;
                 continue;
             }
         };
