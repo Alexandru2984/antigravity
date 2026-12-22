@@ -1,4 +1,4 @@
-import { CalendarDays, Eye, Heart, MapPin, TrendingDown } from 'lucide-react';
+import { CalendarDays, Eye, Heart, MapPin, History } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from '@/components/link';
 import { notFound, permanentRedirect } from 'next/navigation';
@@ -9,10 +9,10 @@ import { JsonLd } from '@/components/json-ld';
 import { ListingActions, OwnerPanel } from '@/components/listing-actions';
 import { ListingGrid } from '@/components/listing-card';
 import { Viewed } from '@/components/viewed';
-import { Ago, Avatar, PriceTag, Stars } from '@/components/ui';
+import { Ago, Avatar, cx, PriceTag, Stars } from '@/components/ui';
 import { describeAttributes } from '@/lib/attributes';
 import {
-  CONDITIONS, count, listingIdFrom, listingPath, money, monthYear, number, price, sellerName, date,
+  CONDITIONS, count, listingIdFrom, listingPath, monthYear, number, price, sellerName, date,
 } from '@/lib/format';
 import { getCategories, getListing, getSellerCard, getSimilar } from '@/lib/server';
 import { siteUrl } from '@/lib/site';
@@ -140,22 +140,21 @@ export default async function ListingPage(props: Props) {
             </section>
           )}
 
-          {history.length > 0 && (
+          {history.length > 1 && (
             <section className="card p-5">
               <h2 className="mb-2 flex items-center gap-2 text-lg">
-                <TrendingDown className="size-5 text-brand" /> Istoricul prețului
+                <History aria-hidden className="size-5 text-brand" /> Istoricul prețului
               </h2>
               <ol className="text-[0.95rem]">
-                {history.map(({ at, price: old, currency }) => (
-                  <li key={at} className="flex justify-between border-b border-line py-2 text-muted">
-                    <span>până pe {date(at)}</span>
-                    <s>{money(old, currency)}</s>
-                  </li>
-                ))}
-                <li className="flex justify-between py-2 font-semibold">
-                  <span>acum</span>
-                  <span>{price(listing.price, listing.currency)}</span>
-                </li>
+                {history.map(({ at, price: value, currency }, index) => {
+                  const current = index === history.length - 1;
+                  return (
+                    <li key={at} className={cx('flex justify-between py-2', current ? 'font-semibold' : 'border-b border-line text-muted')}>
+                      <span>din {date(at)}</span>
+                      {current ? <span>{price(value, currency)}</span> : <s>{price(value, currency)}</s>}
+                    </li>
+                  );
+                })}
               </ol>
             </section>
           )}

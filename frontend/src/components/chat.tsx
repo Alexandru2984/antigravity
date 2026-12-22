@@ -185,7 +185,7 @@ export function Chat({ id }: { id: string }) {
                 <div className={cx('flex', mine && 'justify-end')}>
                   <div className={cx('max-w-[80%] rounded-2xl px-3.5 py-2 break-words whitespace-pre-line', mine ? 'rounded-br-md bg-brand text-on-brand' : 'rounded-bl-md bg-sunken')}>
                     {message.body}
-                    <span className={cx('ml-2 inline-flex translate-y-0.5 items-center gap-1 text-xs', mine ? 'opacity-80' : 'text-muted')}>
+                    <span className={cx('float-right mt-1.5 ml-2 inline-flex items-center gap-1 text-xs leading-4', mine ? 'opacity-80' : 'text-muted')}>
                       {time(message.created_at)}
                       {mine && (message.read ? <CheckCheck className="size-3.5" aria-label="Citit" /> : <Check className="size-3.5" aria-label="Trimis" />)}
                     </span>

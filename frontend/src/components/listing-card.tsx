@@ -8,7 +8,7 @@ import { Ago, cx, PriceTag } from './ui';
 export function ListingCard({ listing, eager = false }: { listing: Listing; eager?: boolean }) {
   const { title, price, currency, images, location, status, condition, created_at, price_history } = listing;
   const image = images[0];
-  const before = price_history.at(-1);
+  const before = price_history.at(-2); // The last one is the current price.
   const cheaper = before?.currency === currency && before.price > price;
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-card border border-line bg-surface transition-shadow hover:shadow-card">

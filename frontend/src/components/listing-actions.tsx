@@ -84,7 +84,7 @@ export function ListingActions({ listing, hasPhone }: { listing: Listing; hasPho
   }
 
   return (
-    <section aria-label="Contactează vânzătorul" className="card space-y-3 p-5">
+    <section aria-label="Contactează vânzătorul" className="card flex flex-col gap-3 p-5 pb-3">
       {live && !own && (
         <>
           <button type="button" className="btn-primary w-full" onClick={() => member(() => setPanel('message'))}>

@@ -72,7 +72,7 @@ export function Statistics() {
                   type="button"
                   aria-pressed={event === name}
                   onClick={() => setEvent(name)}
-                  className="card p-4 text-left hover:border-brand aria-pressed:border-brand aria-pressed:bg-brand-soft"
+                  className="card flex flex-col p-4 text-left hover:border-brand aria-pressed:border-brand aria-pressed:bg-brand-soft"
                 >
                   <span className="block text-sm text-muted">{EVENTS[name]}</span>
                   <span className="block text-3xl font-semibold">{number(current)}</span>
