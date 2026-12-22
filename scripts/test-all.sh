@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 SERVICES=(
+    frontend
     api-gateway
     auth-service
     chat-service
@@ -13,8 +14,14 @@ SERVICES=(
     listing-service
     feed-service
     profile-service
+    payment-service
+    review-service
+    image-service
+    analytics-service
+    ml-service
+    stream-processor
     config-service
-    contract-validator
+    admin-panel
 )
 
 for service in "${SERVICES[@]}"; do

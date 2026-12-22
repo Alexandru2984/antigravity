@@ -133,7 +133,7 @@ echo "▶️  Starting microservices..."
     ml-service stream-processor config-service contract-validator \
     brainfuck-service assembly-service cobol-service clojure-service \
     julia-service prolog-service elixir-service scala-service lua-service \
-    r-service php-service zig-service nim-service swift-service haskell-service
+    r-service php-service zig-service nim-service swift-service odin-service haskell-service
 
 # ── Start frontend + gateway ───────────────────────────────────
 echo "🌐 Starting API gateway and frontend..."

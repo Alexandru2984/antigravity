@@ -9,6 +9,7 @@ usage() {
 Usage: scripts/test-service.sh <service>
 
 Supported services:
+  frontend
   api-gateway
   auth-service
   chat-service
@@ -18,8 +19,16 @@ Supported services:
   listing-service
   feed-service
   profile-service
+  payment-service
+  review-service
+  image-service
+  analytics-service
+  ml-service
+  stream-processor
   config-service
-  contract-validator
+  admin-panel
+
+Databases are taken from the environment, as in .github/workflows.
 EOF
 }
 
@@ -42,6 +51,11 @@ if [[ -z "$SERVICE" || "$SERVICE" == "--help" || "$SERVICE" == "-h" ]]; then
 fi
 
 case "$SERVICE" in
+    frontend)
+        need npm
+        run npm --prefix "$ROOT_DIR/frontend" test
+        ;;
+
     api-gateway)
         need npm
         run npm --prefix "$ROOT_DIR/services/api-gateway" test -- --runInBand
@@ -124,9 +138,39 @@ case "$SERVICE" in
         )
         ;;
 
-    contract-validator)
-        need stack
-        (cd "$ROOT_DIR/services/contract-validator" && run stack test)
+    payment-service)
+        need dotnet
+        (cd "$ROOT_DIR/services/payment-service" && run dotnet test tests/PaymentService.Tests/PaymentService.Tests.csproj)
+        ;;
+
+    review-service)
+        need php
+        (cd "$ROOT_DIR/services/review-service" && run vendor/bin/phpunit)
+        ;;
+
+    image-service)
+        need cmake
+        (cd "$ROOT_DIR/services/image-service" && run cmake -B build && run cmake --build build && run ctest --test-dir build --output-on-failure)
+        ;;
+
+    analytics-service)
+        need python3
+        (cd "$ROOT_DIR/services/analytics-service" && run python3 -m pytest -q)
+        ;;
+
+    ml-service)
+        need python3
+        (cd "$ROOT_DIR/services/ml-service" && run python3 -m pytest -q)
+        ;;
+
+    stream-processor)
+        need sbt
+        (cd "$ROOT_DIR/services/stream-processor" && run sbt test)
+        ;;
+
+    admin-panel)
+        need bundle
+        (cd "$ROOT_DIR/services/admin-panel" && run bundle exec rspec)
         ;;
 
     *)

@@ -19,7 +19,7 @@ up: ## Start all infrastructure (DBs, Kafka, MinIO)
 	$(DOCKER_COMPOSE) $(INFRA) up -d
 	@echo "⏳ Waiting for services to be healthy..."
 	@sleep 5
-	@echo "✅ Infrastructure up. Run 'make db-init kafka-init seed' next."
+	@echo "✅ Infrastructure up. Start the services with 'make quickstart'."
 
 up-obs: ## Start observability stack (Prometheus, Grafana, Loki, Jaeger)
 	$(DOCKER_COMPOSE) $(OBS) up -d
@@ -123,7 +123,9 @@ status: ## Show health of all running services
 	@$(DOCKER_COMPOSE) $(INFRA) ps --format "table {{.Name}}\t{{.Status}}\t{{.Ports}}"
 
 ## ── Quick Start ──────────────────────────────────────────────────────────────
-quickstart: up-all init seed ## Full environment setup (up + init + seed)
+quickstart: ## Build and start everything, then add demo data (needs .env)
+	@bash scripts/deploy.sh
+	@bash scripts/seed.sh
 	@echo ""
 	@echo "🎉 PolyMarket is ready!"
 	@echo ""

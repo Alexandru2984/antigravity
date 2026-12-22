@@ -98,7 +98,7 @@ for service in \
     config-service contract-validator admin-panel frontend nginx \
     brainfuck-service assembly-service cobol-service clojure-service \
     julia-service prolog-service elixir-service scala-service lua-service \
-    r-service php-service zig-service nim-service swift-service haskell-service
+    r-service php-service zig-service nim-service swift-service odin-service haskell-service
 do
     check_service services "$service"
 done
