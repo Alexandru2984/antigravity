@@ -598,6 +598,10 @@ services:
     container_name: polymarket-frontend
     restart: unless-stopped
     mem_limit: 400m
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev
+      # Refreshed copies of the pages rendered at build time.
+      - /app/.next/cache:noexec,nosuid,nodev,size=64m
     expose:
       - "3000"
     environment:
@@ -622,7 +626,7 @@ services:
   # ── Public Edge (Nginx) ─────────────────────────────────────
   nginx:
     <<: *stateful_security
-    image: nginx:1.27-alpine
+    image: nginx:1.30-alpine
     container_name: polymarket-nginx
     restart: unless-stopped
     mem_limit: 100m

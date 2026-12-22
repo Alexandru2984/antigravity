@@ -113,7 +113,8 @@ test('a bicycle is published, negotiated and sold', async ({ browser }) => {
     await seller.getByRole('button', { name: 'Salvează' }).click();
     await expect(seller.getByRole('heading', { name: 'Istoricul prețului' })).toBeVisible();
     await buyer.goto('/notificari');
-    await expect(buyer.getByText(/s-a ieftinit de la 1\.250 lei la 999,50 lei/)).toBeVisible();
+    // Shown in the list and, when it arrives just now, as a message on the screen.
+    await expect(buyer.getByText(/s-a ieftinit de la 1\.250 lei la 999,50 lei/).first()).toBeVisible();
   });
 
   await test.step('both delete their accounts and everything is gone', async () => {
