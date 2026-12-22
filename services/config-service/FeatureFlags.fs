@@ -1,90 +1,74 @@
+/// Switches that change the site without a deployment, stored in the
+/// feature_flags table that infra/db/postgres/init.sql creates.
 module ConfigService.FeatureFlags
 
+open System
+open System.Data.Common
 open System.Text.Json
-open Npgsql.FSharp
+open Npgsql
 
 type FeatureFlag =
-    { Name: string
-      Enabled: bool
-      Description: string
-      UpdatedAt: System.DateTime }
+    {
+        Name: string
+        Enabled: bool
+        Description: string
+        UpdatedAt: DateTime
+    }
 
-let private connStr () =
-    System.Environment.GetEnvironmentVariable("DATABASE_URL")
-    |> Option.ofObj
-    |> Option.orElseWith (fun () ->
-        System.Environment.GetEnvironmentVariable("ConnectionStrings__Postgres")
-        |> Option.ofObj)
-    |> Option.defaultValue "Host=localhost;Port=5432;Database=polymarket_config;Username=polymarket;Password=polymarket"
+let private columns = "key, enabled, COALESCE(description, ''), updated_at"
 
-let serializeFlagValue enabled =
-    JsonSerializer.Serialize {| enabled = enabled |}
+let private readFlag (row: DbDataReader) =
+    {
+        Name = row.GetString 0
+        Enabled = row.GetBoolean 1
+        Description = row.GetString 2
+        UpdatedAt = row.GetDateTime 3
+    }
 
-let private readFlag (read: CommonExtensionsAndTypesForNpgsqlFSharp.RowReader) =
-    { Name = read.text "name"
-      Enabled = read.bool "enabled"
-      Description = read.text "description"
-      UpdatedAt = read.dateTime "updated_at" }
+let private command (database: NpgsqlDataSource) (sql: string) (parameters: obj list) =
+    let command = database.CreateCommand sql
 
-let ensureSchema () : unit =
-    connStr ()
-    |> Sql.connect
-    |> Sql.query
-        """
-        CREATE TABLE IF NOT EXISTS feature_flags (
-            key         VARCHAR(100) PRIMARY KEY,
-            value       JSONB        NOT NULL,
-            description TEXT,
-            enabled     BOOLEAN      NOT NULL DEFAULT true,
-            rollout_pct INT          CHECK (rollout_pct BETWEEN 0 AND 100) DEFAULT 100,
-            created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-            updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
-        )
-    """
-    |> Sql.executeNonQuery
-    |> ignore
+    for value in parameters do
+        command.Parameters.Add(NpgsqlParameter(Value = value)) |> ignore
 
-let deleteByName (name: string) : unit =
-    connStr ()
-    |> Sql.connect
-    |> Sql.query "DELETE FROM feature_flags WHERE key = @name"
-    |> Sql.parameters [ "@name", Sql.string name ]
-    |> Sql.executeNonQuery
-    |> ignore
+    command
 
-let getAll () : FeatureFlag list =
-    connStr ()
-    |> Sql.connect
-    |> Sql.query
-        "SELECT key AS name, enabled, COALESCE(description, '') AS description, updated_at FROM feature_flags ORDER BY key"
-    |> Sql.execute readFlag
+let getAll database =
+    task {
+        use query = command database $"SELECT {columns} FROM feature_flags ORDER BY key" []
 
-let getByName (name: string) : FeatureFlag option =
-    connStr ()
-    |> Sql.connect
-    |> Sql.query
-        "SELECT key AS name, enabled, COALESCE(description, '') AS description, updated_at FROM feature_flags WHERE key = @name"
-    |> Sql.parameters [ "@name", Sql.string name ]
-    |> Sql.execute readFlag
-    |> List.tryHead
+        use! rows = query.ExecuteReaderAsync()
+        let flags = ResizeArray()
 
-let upsert (name: string) (enabled: bool) (description: string) : unit =
-    connStr ()
-    |> Sql.connect
-    |> Sql.query
-        """
-        INSERT INTO feature_flags (key, value, enabled, description, updated_at)
-        VALUES (@name, CAST(@value AS jsonb), @enabled, @description, NOW())
-        ON CONFLICT (key) DO UPDATE
-            SET value = CAST(@value AS jsonb),
-                enabled = @enabled,
-                description = @description,
-                updated_at = NOW()
-    """
-    |> Sql.parameters
-        [ "@name", Sql.string name
-          "@value", Sql.string (serializeFlagValue enabled)
-          "@enabled", Sql.bool enabled
-          "@description", Sql.string description ]
-    |> Sql.executeNonQuery
-    |> ignore
+        while rows.Read() do
+            flags.Add(readFlag rows)
+
+        return List.ofSeq flags
+    }
+
+let getByName database (name: string) =
+    task {
+        use query =
+            command database $"SELECT {columns} FROM feature_flags WHERE key = $1" [ name ]
+
+        use! rows = query.ExecuteReaderAsync()
+        return if rows.Read() then Some(readFlag rows) else None
+    }
+
+let upsert database (name: string) (enabled: bool) (description: string) =
+    task {
+        use query =
+            command
+                database
+                $"INSERT INTO feature_flags (key, value, enabled, description)
+                  VALUES ($1, $2::jsonb, $3, $4)
+                  ON CONFLICT (key) DO UPDATE
+                      SET value = EXCLUDED.value, enabled = EXCLUDED.enabled,
+                          description = EXCLUDED.description, updated_at = NOW()
+                  RETURNING {columns}"
+                [ name; JsonSerializer.Serialize {| enabled = enabled |}; enabled; description ]
+
+        use! row = query.ExecuteReaderAsync()
+        row.Read() |> ignore
+        return readFlag row
+    }

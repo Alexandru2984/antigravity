@@ -107,22 +107,19 @@ case "$SERVICE" in
             --name "$container_name" \
             -e POSTGRES_USER=polymarket \
             -e POSTGRES_PASSWORD=test \
-            -e POSTGRES_DB=polymarket_config_test \
             -p "127.0.0.1:${port}:5432" \
             postgres:16-alpine
         for _ in $(seq 1 20); do
-            if docker exec "$container_name" pg_isready -U polymarket -d polymarket_config_test >/dev/null 2>&1; then
+            if docker exec "$container_name" pg_isready -U polymarket >/dev/null 2>&1; then
                 break
             fi
             sleep 1
         done
         (
             cd "$ROOT_DIR/services/config-service"
-            run dotnet restore
             run dotnet restore tests/ConfigService.Tests/ConfigService.Tests.fsproj
-            run dotnet build --no-restore -warnaserror
             run dotnet build tests/ConfigService.Tests/ConfigService.Tests.fsproj --no-restore -warnaserror
-            ConnectionStrings__Postgres="Host=localhost;Port=${port};Database=polymarket_config_test;Username=polymarket;Password=test" \
+            TEST_POSTGRES="Host=localhost;Port=${port};Username=polymarket;Password=test" \
                 run dotnet test tests/ConfigService.Tests/ConfigService.Tests.fsproj --no-build
         )
         ;;

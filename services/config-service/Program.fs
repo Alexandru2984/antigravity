@@ -1,89 +1,176 @@
 module ConfigService.Program
 
 open System
+open System.Security.Cryptography
+open System.Text
 open System.Text.Json
+open System.Text.RegularExpressions
+open Giraffe
 open Microsoft.AspNetCore.Builder
 open Microsoft.AspNetCore.Http
 open Microsoft.Extensions.DependencyInjection
-open Microsoft.Extensions.Hosting
-open Giraffe
+open Microsoft.Extensions.Logging
+open Npgsql
 open ConfigService.FeatureFlags
+
+type Settings =
+    {
+        Database: string
+        InternalToken: string
+    }
+
+let private jsonOptions =
+    JsonSerializerOptions(JsonSerializerDefaults.Web, PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower)
+
+let private problem status (error: string) (message: string) : HttpHandler =
+    setStatusCode status >=> json {| error = error; message = message |}
 
 // ── Handlers ──────────────────────────────────────────────────
 
-let health: HttpHandler =
-    fun (next: HttpFunc) (ctx: HttpContext) ->
-        let json = """{"status":"ok","service":"config-service"}"""
-        ctx.SetContentType "application/json"
-        text json next ctx
+let private sameSecret (expected: string) (actual: string) =
+    let hash (text: string) =
+        SHA256.HashData(Encoding.UTF8.GetBytes text)
 
-let getAllFlags: HttpHandler =
-    fun (next: HttpFunc) (ctx: HttpContext) ->
-        let flags = getAll ()
-        json flags next ctx
+    CryptographicOperations.FixedTimeEquals(hash expected, hash actual)
 
-let getFlagByName (name: string) : HttpHandler =
-    fun (next: HttpFunc) (ctx: HttpContext) ->
-        match getByName name with
-        | Some flag -> json flag next ctx
-        | None -> RequestErrors.NOT_FOUND "Not found" next ctx
+/// The gateway proves itself with the internal token and vouches for the roles.
+let private requireAdmin (settings: Settings) : HttpHandler =
+    fun next ctx ->
+        let header (name: string) = ctx.Request.Headers[name].ToString()
 
-[<AllowNullLiteral>]
-type UpsertPayload() =
-    member val enabled = false with get, set
-    member val description = "" with get, set
+        let roles = (header "X-User-Roles").Split(',', StringSplitOptions.TrimEntries)
 
-let upsertFlag (name: string) : HttpHandler =
-    fun (next: HttpFunc) (ctx: HttpContext) ->
+        if not (sameSecret settings.InternalToken (header "X-Internal-Service-Token")) then
+            problem 401 "unauthorized" "Authentication required" earlyReturn ctx
+        elif not (Array.contains "admin" roles) then
+            problem 403 "forbidden" "Administrators only" earlyReturn ctx
+        else
+            next ctx
+
+let private listFlags (database: NpgsqlDataSource) : HttpHandler =
+    fun next ctx ->
         task {
-            let! body = ctx.ReadBodyFromRequestAsync()
-
-            try
-                let parsed = JsonSerializer.Deserialize<UpsertPayload>(body)
-
-                match parsed with
-                | null -> return! RequestErrors.BAD_REQUEST "Invalid JSON" next ctx
-                | payload ->
-                    upsert name payload.enabled payload.description
-                    return! json {| updated = name |} next ctx
-            with :? JsonException ->
-                return! RequestErrors.BAD_REQUEST "Invalid JSON" next ctx
+            let! flags = getAll database
+            return! json {| data = flags |} next ctx
         }
 
-let isEnabled (name: string) : HttpHandler =
-    fun (next: HttpFunc) (ctx: HttpContext) ->
-        let enabled =
-            match getByName name with
-            | Some f -> f.Enabled
-            | None -> false
+let private showFlag (database: NpgsqlDataSource) (name: string) : HttpHandler =
+    fun next ctx ->
+        task {
+            match! getByName database name with
+            | Some flag -> return! json flag next ctx
+            | None -> return! problem 404 "not_found" "Not found" next ctx
+        }
 
-        json {| name = name; enabled = enabled |} next ctx
+[<CLIMutable>]
+type FlagInput =
+    {
+        Enabled: Nullable<bool>
+        Description: string
+    }
+
+let private saveFlag (database: NpgsqlDataSource) (name: string) : HttpHandler =
+    fun next ctx ->
+        task {
+            let! input =
+                task {
+                    try
+                        let! input =
+                            JsonSerializer.DeserializeAsync<FlagInput>(ctx.Request.Body, jsonOptions)
+
+                        return if isNull (box input) then None else Some input
+                    with :? JsonException ->
+                        return None
+                }
+
+            match input with
+            | None -> return! problem 400 "bad_request" "The request body is malformed" next ctx
+            | Some input ->
+                let description = (string input.Description).Trim()
+
+                if not (Regex.IsMatch(name, @"^[a-z][a-z0-9_]{1,49}\z")) then
+                    return! problem 422 "validation_failed" "Names use a-z, 0-9 and _" next ctx
+                elif not input.Enabled.HasValue then
+                    return! problem 422 "validation_failed" "enabled is required" next ctx
+                elif description.Length > 500 then
+                    return! problem 422 "validation_failed" "The description is too long" next ctx
+                else
+                    let! flag = upsert database name input.Enabled.Value description
+                    return! json flag next ctx
+        }
+
+let private ready (database: NpgsqlDataSource) : HttpHandler =
+    fun next ctx ->
+        task {
+            use query = database.CreateCommand "SELECT 1"
+            let! _ = query.ExecuteNonQueryAsync()
+            return! json {| status = "ok" |} next ctx
+        }
 
 // ── Routes ────────────────────────────────────────────────────
 
-let webApp: HttpHandler =
+let private webApp settings database : HttpHandler =
     choose
-        [ GET >=> route "/health" >=> health
-          GET >=> route "/ready" >=> health
-          GET >=> route "/config/flags" >=> getAllFlags
-          GET >=> routef "/config/flags/%s" getFlagByName
-          PUT >=> routef "/config/flags/%s" upsertFlag
-          GET >=> routef "/config/flags/%s/check" isEnabled ]
+        [
+            GET
+            >=> choose
+                    [
+                        route "/health"
+                        >=> json
+                                {|
+                                    status = "ok"
+                                    service = "config-service"
+                                |}
+                        route "/health/ready" >=> ready database
+                        route "/config/flags" >=> listFlags database
+                        routef "/config/flags/%s" (showFlag database)
+                    ]
+            PUT
+            >=> routef "/config/flags/%s" (fun name -> requireAdmin settings >=> saveFlag database name)
+            problem 404 "not_found" "Not found"
+        ]
 
-// ── Bootstrap ─────────────────────────────────────────────────
+let private onError (error: exn) (logger: ILogger) : HttpHandler =
+    logger.LogError(error, "Request failed")
 
-[<EntryPoint>]
-let main args =
-    let builder = WebApplication.CreateBuilder(args)
+    clearResponse >=> problem 500 "internal_server_error" "Something went wrong"
+
+let build (settings: Settings) (builder: WebApplicationBuilder) : WebApplication =
+    // The image has no Kerberos libraries, and nothing here uses them.
+    let connection =
+        NpgsqlConnectionStringBuilder(settings.Database, GssEncryptionMode = GssEncryptionMode.Disable)
+
+    builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning) |> ignore
+    builder.Services.AddSingleton(NpgsqlDataSource.Create connection) |> ignore
+
+    builder.Services.AddSingleton<Json.ISerializer>(Json.Serializer jsonOptions)
+    |> ignore
+
     builder.Services.AddGiraffe() |> ignore
 
     let app = builder.Build()
-    app.UseGiraffe(webApp)
+    app.UseGiraffeErrorHandler onError |> ignore
+    app.UseGiraffe(webApp settings (app.Services.GetRequiredService<NpgsqlDataSource>()))
+    app
+
+[<EntryPoint>]
+let main args =
+    let builder = WebApplication.CreateBuilder args
+
+    let required (name: string) =
+        match builder.Configuration[name] with
+        | null
+        | "" -> failwith $"{name} is required"
+        | value -> value
+
+    let settings =
+        {
+            Database = required "DATABASE_URL"
+            InternalToken = required "INTERNAL_SERVICE_TOKEN"
+        }
 
     let port =
-        Environment.GetEnvironmentVariable("PORT")
-        |> Option.ofObj
-        |> Option.defaultValue "4014"
+        builder.Configuration["PORT"] |> Option.ofObj |> Option.defaultValue "4014"
 
-    app.Run($"http://0.0.0.0:{port}")
+    (build settings builder).Run $"http://+:{port}"
     0
