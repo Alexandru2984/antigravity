@@ -7,6 +7,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { HealthModule } from './health/health.module';
 import { ProxyModule } from './proxy/proxy.module';
 import { AuthGuard } from './auth/auth.guard';
+import { RolesGuard } from './auth/roles.guard';
 import { RedisModule } from './redis/redis.module';
 import { StatusController } from './status.controller';
 import { ComputeController } from './compute.controller';
@@ -34,14 +35,11 @@ import { throttlerOptions } from './rate-limit/rate-limit';
   ],
   controllers: [StatusController, ComputeController],
   providers: [
-    {
-      provide: APP_GUARD,
-      useClass: AuthGuard,
-    },
-    {
-      provide: APP_GUARD,
-      useClass: ThrottlerGuard,
-    },
+    // Order matters: throttle first so that requests with bad credentials
+    // cannot be hammered for free, then authenticate, then authorise.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })
 export class AppModule {}

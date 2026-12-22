@@ -1,11 +1,9 @@
 import type { ExecutionContext } from '@nestjs/common';
+import { isIPv6 } from 'net';
 
 type GatewayRequest = {
+  /** Resolved by Fastify from the trusted proxy chain (see trustedProxies). */
   ip?: string;
-  headers?: Record<string, string | string[] | undefined>;
-  user?: {
-    sub?: string;
-  };
 };
 
 export const DEFAULT_RATE_LIMIT = {
@@ -28,17 +26,16 @@ export const POLYGLOT_TRANSACTION_RATE_LIMIT = {
   limit: 10,
 };
 
+/**
+ * Buckets requests per client address. X-Forwarded-For is deliberately not read
+ * here: its left-most entry is whatever the client typed.
+ */
 export function gatewayRateLimitTracker(req: GatewayRequest): string {
-  const userId = req.user?.sub?.trim();
-  if (userId) {
-    return `user:${userId}`;
-  }
-
-  return `ip:${clientIp(req)}`;
+  return `ip:${addressBucket(req.ip?.trim() || 'unknown')}`;
 }
 
 export function throttlerTracker(req: Record<string, unknown>): string {
-  return gatewayRateLimitTracker(req as GatewayRequest);
+  return gatewayRateLimitTracker(req);
 }
 
 export function gatewayBodyLimitBytes(): number {
@@ -55,24 +52,33 @@ export function throttlerOptions() {
   };
 }
 
-function clientIp(req: GatewayRequest): string {
-  const forwardedFor = headerValue(req.headers?.['x-forwarded-for']);
-  if (forwardedFor) {
-    const firstIp = forwardedFor.split(',')[0]?.trim();
-    if (firstIp) {
-      return firstIp;
-    }
-  }
+/** One IPv6 customer owns at least a /64, so a single address is no identity. */
+function addressBucket(ip: string): string {
+  if (!isIPv6(ip)) return ip;
 
-  return req.ip?.trim() || 'unknown';
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+
+  const [head, tail = ''] = ip.split('%')[0].split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const missing = Math.max(0, 8 - left.length - right.length);
+  const groups = [...left, ...Array<string>(missing).fill('0'), ...right];
+  return `${groups
+    .slice(0, 4)
+    .map((group) => parseInt(group, 16).toString(16))
+    .join(':')}::/64`;
 }
 
-function headerValue(value: string | string[] | undefined): string {
-  if (Array.isArray(value)) {
-    return value.join(',');
-  }
-
-  return value ?? '';
+/**
+ * Proxies allowed to set X-Forwarded-For. Defaults to private networks, where
+ * nginx lives; override with a comma-separated list of addresses or CIDRs.
+ */
+export function trustedProxies(): string[] {
+  return (process.env.TRUSTED_PROXIES ?? 'loopback,linklocal,uniquelocal')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
 }
 
 function envInt(

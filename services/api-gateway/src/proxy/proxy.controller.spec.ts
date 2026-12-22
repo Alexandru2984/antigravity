@@ -1,6 +1,7 @@
 import { ProxyController, SERVICE_MAP } from './proxy.controller';
 import type { FastifyRequest } from 'fastify';
 import { IS_PUBLIC_KEY } from '../auth/auth.guard';
+import { ROLES_KEY } from '../auth/roles.guard';
 import { AUTH_RATE_LIMIT, UPLOAD_RATE_LIMIT } from '../rate-limit/rate-limit';
 
 const THROTTLER_LIMIT_DEFAULT = 'THROTTLER:LIMITdefault';
@@ -187,10 +188,18 @@ describe('ProxyController', () => {
     expect(publicMetadata('proxyPayments')).toBeUndefined();
   });
 
-  it('requires auth for profile routes', () => {
+  it('keeps seller profiles readable but requires auth to change them', () => {
+    expect(publicMetadata('proxyProfilesRead')).toBe(true);
     expect(publicMetadata('proxyProfiles')).toBeUndefined();
-    expect(publicMetadata('proxyProfilesRoot')).toBeUndefined();
     expect(publicMetadata('proxyMyProfile')).toBeUndefined();
+  });
+
+  it('restricts moderation and analytics to admins', () => {
+    const roles = (method: keyof ProxyController) =>
+      Reflect.getMetadata(ROLES_KEY, controllerMethod(method));
+
+    expect(roles('proxyModeration')).toEqual(['admin']);
+    expect(roles('proxyAnalytics')).toEqual(['admin']);
   });
 
   it('proxies image routes to the image-service path prefix', async () => {
@@ -411,22 +420,21 @@ describe('ProxyController', () => {
       .mockResolvedValue(undefined);
 
     const res = {};
-    const rootReq = {} as unknown as FastifyRequest;
     const userReq = {
       params: { '*': '550e8400-e29b-41d4-a716-446655440000' },
     } as unknown as FastifyRequest;
     const meReq = {} as unknown as FastifyRequest;
 
-    await controller.proxyProfilesRoot(rootReq, res as never);
+    await controller.proxyProfilesRead(userReq, res as never);
     await controller.proxyProfiles(userReq, res as never);
     await controller.proxyMyProfile(meReq, res as never);
 
     expect(proxyRequest).toHaveBeenNthCalledWith(
       1,
-      rootReq,
+      userReq,
       res,
       'profiles',
-      'profiles',
+      'profiles/550e8400-e29b-41d4-a716-446655440000',
     );
     expect(proxyRequest).toHaveBeenNthCalledWith(
       2,

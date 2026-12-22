@@ -18,15 +18,25 @@ import type { FastifyRequest, FastifyReply } from 'fastify';
 import * as http from 'http';
 import * as https from 'https';
 import { AUTH_RATE_LIMIT, UPLOAD_RATE_LIMIT } from '../rate-limit/rate-limit';
+import { Roles } from '../auth/roles.guard';
+import {
+  requestHeadersForUpstream,
+  responseHeadersForClient,
+} from './proxy-headers';
+import { buildUpstreamPath } from './upstream-path';
 
 const INTERNAL_SERVICE_TOKEN_HEADER = 'x-internal-service-token';
-const USER_CONTEXT_HEADERS = ['x-user-id', 'x-user-email', 'x-user-roles'];
+const UPSTREAM_TIMEOUT_MS = 30_000;
 const INTERNAL_TOKEN_SERVICES = new Set([
   'listings',
   'images',
   'payments',
   'feed',
   'reviews',
+  'chat',
+  'notifications',
+  'ml',
+  'analytics',
 ]);
 
 // ── Service route map ──────────────────────────────────────────
@@ -105,17 +115,59 @@ export class ProxyController {
     );
   }
 
-  // ── Search (public) ──────────────────────────────────────────
+  // ── Offers, saved searches, moderation (listing-service) ─────
+  @All('offers')
+  proxyOffersRoot(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(req, res, 'listings', 'offers');
+  }
+
+  @All('offers/*')
+  proxyOffers(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(
+      req,
+      res,
+      'listings',
+      'offers/' + wildcardPath(req),
+    );
+  }
+
+  @All('saved-searches')
+  proxySavedSearchesRoot(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(req, res, 'listings', 'saved-searches');
+  }
+
+  @All('saved-searches/*')
+  proxySavedSearches(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(
+      req,
+      res,
+      'listings',
+      'saved-searches/' + wildcardPath(req),
+    );
+  }
+
+  @Roles('admin')
+  @All('moderation/*')
+  proxyModeration(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(
+      req,
+      res,
+      'listings',
+      'moderation/' + wildcardPath(req),
+    );
+  }
+
+  // ── Search (public, read-only) ───────────────────────────────
   @Public()
-  @All('search/*')
-  proxySearch(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
-    return this.proxyRequest(req, res, 'search', wildcardPath(req));
+  @Get('search')
+  proxySearchRoot(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(req, res, 'search', 'api/search');
   }
 
   @Public()
-  @All('search')
-  proxySearchRoot(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
-    return this.proxyRequest(req, res, 'search', '');
+  @Get('search/suggest')
+  proxySearchSuggest(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(req, res, 'search', 'api/search/suggest');
   }
 
   // ── Images ───────────────────────────────────────────────────
@@ -132,9 +184,19 @@ export class ProxyController {
   }
 
   // ── Notifications ────────────────────────────────────────────
+  @All('notifications')
+  proxyNotificationsRoot(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(req, res, 'notifications', 'notifications');
+  }
+
   @All('notifications/*')
   proxyNotifications(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
-    return this.proxyRequest(req, res, 'notifications', wildcardPath(req));
+    return this.proxyRequest(
+      req,
+      res,
+      'notifications',
+      'notifications/' + wildcardPath(req),
+    );
   }
 
   // ── Payments ─────────────────────────────────────────────────
@@ -154,9 +216,10 @@ export class ProxyController {
     );
   }
 
-  // ── Profiles ─────────────────────────────────────────────────
-  @All('profiles/*')
-  proxyProfiles(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+  // ── Profiles (public read, owner write) ──────────────────────
+  @Public()
+  @Get('profiles/*')
+  proxyProfilesRead(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
     return this.proxyRequest(
       req,
       res,
@@ -165,9 +228,14 @@ export class ProxyController {
     );
   }
 
-  @All('profiles')
-  proxyProfilesRoot(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
-    return this.proxyRequest(req, res, 'profiles', 'profiles');
+  @Put('profiles/*')
+  proxyProfiles(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(
+      req,
+      res,
+      'profiles',
+      'profiles/' + wildcardPath(req),
+    );
   }
 
   @All('me/profile')
@@ -217,6 +285,7 @@ export class ProxyController {
     return this.proxyRequest(req, res, 'reviews', 'api/reviews');
   }
 
+  @Post('reviews/*')
   @Put('reviews/*')
   @Patch('reviews/*')
   @Delete('reviews/*')
@@ -229,16 +298,47 @@ export class ProxyController {
     );
   }
 
-  // ── Chat ─────────────────────────────────────────────────────
-  @All('chat/*')
-  proxyChat(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
-    return this.proxyRequest(req, res, 'chat', wildcardPath(req));
+  // ── Chat (REST part; the WebSocket goes straight through nginx) ─
+  @All('conversations')
+  proxyConversationsRoot(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(req, res, 'chat', 'conversations');
   }
 
-  // ── ML ───────────────────────────────────────────────────────
-  @All('ml/*')
-  proxyMl(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
-    return this.proxyRequest(req, res, 'ml', wildcardPath(req));
+  @All('conversations/*')
+  proxyConversations(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(
+      req,
+      res,
+      'chat',
+      'conversations/' + wildcardPath(req),
+    );
+  }
+
+  // ── Recommendations ──────────────────────────────────────────
+  // The user id always comes from the verified token, never from the URL.
+  @Get('recommendations')
+  proxyRecommendations(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(req, res, 'ml', 'ml/recommendations');
+  }
+
+  @Post('recommendations/views')
+  proxyRecommendationViews(
+    @Req() req: FastifyRequest,
+    @Res() res: FastifyReply,
+  ) {
+    return this.proxyRequest(req, res, 'ml', 'ml/events/view');
+  }
+
+  // ── Analytics (admin only) ───────────────────────────────────
+  @Roles('admin')
+  @Get('analytics/*')
+  proxyAnalytics(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(
+      req,
+      res,
+      'analytics',
+      'analytics/' + wildcardPath(req),
+    );
   }
 
   // ── Core proxy logic ─────────────────────────────────────────
@@ -256,12 +356,9 @@ export class ProxyController {
       );
     }
 
-    const qs = req.url.includes('?')
-      ? '?' + req.url.split('?').slice(1).join('?')
-      : '';
-    const targetUrl = new URL(`/${path}${qs}`, targetBase);
-
-    this.logger.debug(`Proxying ${req.method} ${req.url} → ${targetUrl}`);
+    const queryStart = req.url.indexOf('?');
+    const targetUrl = new URL(buildUpstreamPath(path), targetBase);
+    targetUrl.search = queryStart === -1 ? '' : req.url.slice(queryStart);
 
     const headers = this.buildProxyHeaders(req, service, targetUrl);
 
@@ -273,23 +370,34 @@ export class ProxyController {
         path: targetUrl.pathname + targetUrl.search,
         method: req.method,
         headers,
+        timeout: UPSTREAM_TIMEOUT_MS,
       };
 
       const proxyReq = protocol.request(options, (proxyRes) => {
-        res.status(proxyRes.statusCode ?? 200);
-        Object.entries(proxyRes.headers).forEach(([key, value]) => {
-          if (value !== undefined) res.header(key, value as string);
-        });
-        proxyRes.pipe(res.raw);
-        proxyRes.on('end', resolve);
+        proxyRes.on('close', resolve);
+        // Hand the stream to Fastify instead of piping into res.raw: piping
+        // bypasses the reply and silently drops every header set on it.
+        void res
+          .status(proxyRes.statusCode ?? 502)
+          .headers(responseHeadersForClient(proxyRes.headers, service))
+          .send(proxyRes);
       });
 
+      let timedOut = false;
+      proxyReq.on('timeout', () => {
+        timedOut = true;
+        proxyReq.destroy(new Error('upstream timed out'));
+      });
+
+      // Stop work upstream when the browser goes away.
+      res.raw.on('close', () => proxyReq.destroy());
+
       proxyReq.on('error', (err) => {
-        this.logger.error(`Proxy error for ${service}: ${err.message}`);
-        if (!res.sent) {
-          res.status(502).send({
-            statusCode: 502,
-            error: 'Bad Gateway',
+        if (!res.sent && !res.raw.destroyed) {
+          this.logger.error(`Proxy error for ${service}: ${err.message}`);
+          void res.status(timedOut ? 504 : 502).send({
+            statusCode: timedOut ? 504 : 502,
+            error: timedOut ? 'Gateway Timeout' : 'Bad Gateway',
             message: `Service ${service} is unavailable`,
           });
         }
@@ -327,16 +435,11 @@ export class ProxyController {
     service: string,
     targetUrl: URL,
   ): http.OutgoingHttpHeaders {
-    const headers: http.OutgoingHttpHeaders = { ...req.headers };
-    this.deleteHeader(headers, INTERNAL_SERVICE_TOKEN_HEADER);
-    USER_CONTEXT_HEADERS.forEach((header) =>
-      this.deleteHeader(headers, header),
-    );
-    this.deleteHeader(headers, 'host');
+    const headers = requestHeadersForUpstream(req.headers, service);
 
     headers.host = targetUrl.host;
     headers['x-forwarded-for'] = req.ip ?? '';
-    headers['x-request-id'] = (req.headers['x-request-id'] as string) ?? '';
+    headers['x-request-id'] = req.headers['x-request-id'] ?? '';
 
     const user = (
       req as FastifyRequest & {
@@ -365,16 +468,5 @@ export class ProxyController {
     }
 
     return headers;
-  }
-
-  private deleteHeader(
-    headers: http.OutgoingHttpHeaders,
-    header: string,
-  ): void {
-    Object.keys(headers).forEach((key) => {
-      if (key.toLowerCase() === header) {
-        delete headers[key];
-      }
-    });
   }
 }

@@ -1,8 +1,13 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import {
+  ExecutionContext,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { FastifyRequest } from 'fastify';
 import { AuthGuard, JwtPayload } from './auth.guard';
+import { RolesGuard } from './roles.guard';
 
 describe('AuthGuard', () => {
   const payload: JwtPayload = {
@@ -69,5 +74,72 @@ describe('AuthGuard', () => {
     await expect(guard.canActivate(buildContext(req))).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
+  });
+
+  it('rejects refresh tokens presented as access tokens', async () => {
+    const guard = buildGuard({
+      verifyAsync: jest.fn().mockResolvedValue({ ...payload, typ: 'refresh' }),
+    });
+    const req = {
+      headers: { authorization: 'Bearer refresh-token' },
+    } as Partial<FastifyRequest>;
+
+    await expect(guard.canActivate(buildContext(req))).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
+
+  it('pins the algorithm and issuer when verifying', async () => {
+    const verifyAsync = jest.fn().mockResolvedValue(payload);
+    await buildGuard({ verifyAsync }).canActivate(
+      buildContext({ headers: { authorization: 'Bearer token' } }),
+    );
+
+    expect(verifyAsync).toHaveBeenCalledWith('token', {
+      algorithms: ['RS256'],
+      issuer: 'polymarket',
+    });
+  });
+
+  it('treats an expired token on a public route as anonymous', async () => {
+    const guard = buildGuard({
+      isPublic: true,
+      verifyAsync: jest.fn().mockRejectedValue(new Error('jwt expired')),
+    });
+    const req: Partial<FastifyRequest> & { user?: JwtPayload } = {
+      headers: { authorization: 'Bearer stale' },
+    };
+
+    await expect(guard.canActivate(buildContext(req))).resolves.toBe(true);
+    expect(req.user).toBeUndefined();
+  });
+});
+
+describe('RolesGuard', () => {
+  const contextFor = (roles?: string[]) =>
+    ({
+      getHandler: jest.fn(),
+      getClass: jest.fn(),
+      switchToHttp: () => ({
+        getRequest: () => ({ user: roles && { roles } }),
+      }),
+    }) as unknown as ExecutionContext;
+  const guardRequiring = (required?: string[]) =>
+    new RolesGuard({
+      getAllAndOverride: () => required,
+    } as unknown as Reflector);
+
+  it('lets unrestricted routes through', () => {
+    expect(guardRequiring().canActivate(contextFor())).toBe(true);
+  });
+
+  it('requires an exact role match', () => {
+    const guard = guardRequiring(['admin']);
+
+    expect(guard.canActivate(contextFor(['user', 'admin']))).toBe(true);
+    expect(() => guard.canActivate(contextFor(['administrator']))).toThrow(
+      ForbiddenException,
+    );
+    expect(() => guard.canActivate(contextFor())).toThrow(ForbiddenException);
   });
 });

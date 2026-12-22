@@ -5,7 +5,7 @@ import {
   FastifyAdapter,
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
-import { gatewayBodyLimitBytes } from './rate-limit/rate-limit';
+import { gatewayBodyLimitBytes, trustedProxies } from './rate-limit/rate-limit';
 
 function getCorsOrigins(): string[] {
   const configured = process.env.CORS_ORIGINS ?? process.env.FRONTEND_URL;
@@ -21,10 +21,15 @@ function getCorsOrigins(): string[] {
 }
 
 async function bootstrap() {
+  for (const name of ['JWT_PUBLIC_KEY', 'INTERNAL_SERVICE_TOKEN']) {
+    if (!process.env[name]?.trim()) throw new Error(`${name} is required`);
+  }
+
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter({
       bodyLimit: gatewayBodyLimitBytes(),
+      trustProxy: trustedProxies(),
       logger: false,
     }),
     // Capture the raw request body so proxyRequest can forward it upstream.
@@ -54,6 +59,20 @@ async function bootstrap() {
   );
 
   app.useGlobalPipes(new ValidationPipe());
+  app.enableShutdownHooks();
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addHook('onSend', async (_req, reply) => {
+      // API responses are never documents; make sure browsers agree.
+      reply.header('x-content-type-options', 'nosniff');
+      if (!reply.hasHeader('content-security-policy')) {
+        reply.header(
+          'content-security-policy',
+          "default-src 'none'; frame-ancestors 'none'",
+        );
+      }
+    });
   app.enableCors({
     origin: getCorsOrigins(),
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -66,4 +85,5 @@ async function bootstrap() {
 }
 bootstrap().catch((err) => {
   console.error('Failed to start NestJS API Gateway:', err);
+  process.exit(1);
 });

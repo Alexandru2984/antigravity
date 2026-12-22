@@ -5,29 +5,27 @@ describe('rate limit helpers', () => {
     delete process.env.GATEWAY_BODY_LIMIT_MB;
   });
 
-  it('tracks authenticated requests by user id', () => {
+  it('ignores a client-supplied X-Forwarded-For header', () => {
     expect(
       gatewayRateLimitTracker({
         ip: '203.0.113.10',
         headers: { 'x-forwarded-for': '198.51.100.1' },
-        user: { sub: 'user-123' },
-      }),
-    ).toBe('user:user-123');
+      } as Parameters<typeof gatewayRateLimitTracker>[0]),
+    ).toBe('ip:203.0.113.10');
   });
 
-  it('tracks anonymous requests by the first forwarded ip', () => {
-    expect(
-      gatewayRateLimitTracker({
-        ip: '203.0.113.10',
-        headers: { 'x-forwarded-for': '198.51.100.1, 198.51.100.2' },
-      }),
-    ).toBe('ip:198.51.100.1');
+  it('groups IPv6 clients by /64 and unwraps mapped IPv4', () => {
+    const bucket = (ip: string) => gatewayRateLimitTracker({ ip });
+
+    expect(bucket('2001:db8:1:2:aaaa::1')).toBe('ip:2001:db8:1:2::/64');
+    expect(bucket('2001:0db8:1:2::ffff')).toBe('ip:2001:db8:1:2::/64');
+    expect(bucket('2001:db8:1:3::1')).not.toBe(bucket('2001:db8:1:2::1'));
+    expect(bucket('::1')).toBe('ip:0:0:0:0::/64');
+    expect(bucket('::ffff:203.0.113.9')).toBe('ip:203.0.113.9');
   });
 
-  it('falls back to the socket ip when forwarded headers are missing', () => {
-    expect(gatewayRateLimitTracker({ ip: '203.0.113.10' })).toBe(
-      'ip:203.0.113.10',
-    );
+  it('falls back to a shared bucket when no address is known', () => {
+    expect(gatewayRateLimitTracker({})).toBe('ip:unknown');
   });
 
   it('caps gateway bodies to 10 MB by default', () => {
