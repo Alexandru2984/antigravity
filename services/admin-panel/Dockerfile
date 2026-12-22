@@ -1,10 +1,10 @@
-FROM ruby:3.3.11-alpine AS builder
+FROM ruby:3.4-alpine AS builder
 RUN apk add --no-cache build-base postgresql-dev yaml-dev
 WORKDIR /app
 COPY Gemfile Gemfile.lock ./
 RUN bundle config set without 'development test' && bundle install --jobs 4
 
-FROM ruby:3.3.11-alpine
+FROM ruby:3.4-alpine
 RUN apk upgrade --no-cache && apk add --no-cache postgresql-libs tzdata yaml && adduser -D -s /sbin/nologin app
 WORKDIR /app
 COPY --from=builder /usr/local/bundle /usr/local/bundle

@@ -34,7 +34,7 @@ RUN mix release
 
 # ── Runtime stage ─────────────────────────────────────────────
 FROM alpine:3.25
-RUN apk add --no-cache libstdc++ ncurses-libs
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++ ncurses-libs
 
 RUN adduser -D -s /bin/sh app
 WORKDIR /app

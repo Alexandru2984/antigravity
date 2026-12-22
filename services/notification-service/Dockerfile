@@ -28,7 +28,7 @@ RUN mix release
 
 # ── Runner ──────────────────────────────────────────────────────
 FROM alpine:3.25 AS runner
-RUN apk add --no-cache libstdc++ openssl ncurses-libs
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++ openssl ncurses-libs
 RUN addgroup -S polymarket && adduser -S notification -G polymarket
 WORKDIR /app
 COPY --from=builder --chown=notification:polymarket /app/_build/prod/rel/notification_service ./

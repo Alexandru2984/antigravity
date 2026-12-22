@@ -1,6 +1,7 @@
-FROM python:3.12-slim AS base
+FROM python:3.12-alpine AS base
 WORKDIR /app
-RUN pip install --no-cache-dir poetry==2.5.3 && poetry config virtualenvs.in-project true
+RUN pip install --no-cache-dir poetry==2.5.3 && poetry config virtualenvs.in-project true \
+    && poetry config virtualenvs.options.no-pip true
 COPY pyproject.toml poetry.lock ./
 RUN poetry install --only main --no-root --no-interaction
 
@@ -15,8 +16,9 @@ RUN .venv/bin/ruff check . \
     && touch /tmp/tests-passed
 
 # ── Runtime stage ────────────────────────────────────────────
-FROM python:3.12-slim
-RUN useradd -r -s /bin/false app
+FROM python:3.12-alpine
+# Nothing is installed at run time, so pip stays out.
+RUN apk upgrade --no-cache && pip uninstall -q -y pip && adduser -S -s /bin/false app
 WORKDIR /app
 COPY --from=base /app/.venv /app/.venv
 COPY --from=test /tmp/tests-passed /tmp/tests-passed

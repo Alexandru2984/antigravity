@@ -118,6 +118,7 @@ Run on the isolated stack, on the final code unless noted:
 | In-place upgrade of the data stores | same reviews, events, graph nodes, documents and topics |
 | Polyglot lab | every consulted node answered |
 | CI guards on the Compose files and scripts | 21 of 21 |
+| Trivy on the images of all 17 application services (HIGH and CRITICAL) | clean, after replacing the bases of six images and old lz4 and Jackson releases in two |
 | Semgrep on services, libraries and frontend | clean; three false positives are marked in the code |
 | Gitleaks on the whole history | clean, except the known items listed in `.gitleaksignore` |
 
