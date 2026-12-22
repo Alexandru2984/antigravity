@@ -4,23 +4,41 @@ on:
   push:
     paths:
       - 'services/chat-service/**'
+      - 'infra/db/postgres/init.sql'
       - '.github/workflows/ci-chat.yml'
   pull_request:
     paths:
       - 'services/chat-service/**'
+      - 'infra/db/postgres/init.sql'
       - '.github/workflows/ci-chat.yml'
 
 jobs:
   test:
     name: Test Chat Service
     runs-on: ubuntu-latest
+    env:
+      MIX_ENV: test
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: polymarket
+          POSTGRES_PASSWORD: polymarket_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
 
       - uses: erlef/setup-beam@v1
         with:
-          elixir-version: '1.16'
-          otp-version: '26'
+          elixir-version: '1.18'
+          otp-version: '27'
 
       - name: Cache deps
         uses: actions/cache@v4
@@ -33,20 +51,22 @@ jobs:
       - name: Install deps
         run: cd services/chat-service && mix deps.get
 
-      - name: Check format
+      - name: Dependency advisories
+        run: cd services/chat-service && mix hex.audit
+
+      - name: Compile (warnings as errors)
+        run: cd services/chat-service && mix compile --warnings-as-errors
+
+      - name: Format and lint
+        run: cd services/chat-service && mix format --check-formatted && mix credo --strict
+
+      - name: Create the schema
+        env:
+          PGPASSWORD: polymarket_test
         run: |
-          cd services/chat-service
-          mix format --check-formatted \
-            config/config.exs \
-            config/runtime.exs \
-            config/test.exs \
-            lib/chat_service/application.ex \
-            lib/chat_service/messages.ex \
-            lib/chat_service/repo.ex \
-            lib/chat_service_web/channels/room_channel.ex \
-            lib/chat_service_web/user_socket.ex \
-            test/**/*.exs
+          psql -h localhost -U polymarket -c 'CREATE DATABASE polymarket_chat'
+          awk '/polymarket_chat;/{f=1;next} /-- Config Service/{f=0} f' infra/db/postgres/init.sql \
+            | psql -h localhost -U polymarket -v ON_ERROR_STOP=1 polymarket_chat
 
       - name: Run tests
         run: cd services/chat-service && mix test
-

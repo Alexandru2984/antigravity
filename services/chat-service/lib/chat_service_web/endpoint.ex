@@ -1,22 +1,22 @@
 defmodule ChatServiceWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :chat_service
 
-  socket "/socket", ChatServiceWeb.UserSocket,
-    websocket: [timeout: 45_000],
-    longpoll: false
+  # The access token travels in a WebSocket subprotocol header (auth_token), not
+  # in the URL, where proxies would log it.
+  socket("/socket", ChatServiceWeb.UserSocket,
+    websocket: [timeout: 45_000, max_frame_size: 8_192],
+    longpoll: false,
+    auth_token: true
+  )
 
-  plug Plug.RequestId
-  plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
+  plug(Plug.RequestId)
 
-  plug CORSPlug,
-    origin: [System.get_env("FRONTEND_URL", "http://localhost:3000")],
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    headers: ["Authorization", "Content-Type", "X-Request-ID"]
-
-  plug Plug.Parsers,
-    parsers: [:urlencoded, :multipart, :json],
+  plug(Plug.Parsers,
+    parsers: [:json],
     pass: ["*/*"],
+    length: 64_000,
     json_decoder: Phoenix.json_library()
+  )
 
-  plug ChatServiceWeb.Router
+  plug(ChatServiceWeb.Router)
 end

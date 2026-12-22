@@ -249,6 +249,8 @@ services:
       KAFKA_BROKERS: kafka:29092
       SECRET_KEY_BASE: ${NOTIFICATION_SECRET_KEY_BASE:?NOTIFICATION_SECRET_KEY_BASE is required}
       JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?JWT_PUBLIC_KEY is required}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
+      FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
       MIX_ENV: prod
     networks:
       - polymarket
@@ -447,7 +449,8 @@ services:
     environment:
       PORT: 4011
       DATABASE_URL: postgresql://polymarket:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/polymarket_chat
-      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379
+      LISTING_SERVICE_URL: http://listing-service:4002
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
       KAFKA_BROKERS: kafka:29092
       SECRET_KEY_BASE: ${CHAT_SECRET_KEY_BASE:?CHAT_SECRET_KEY_BASE is required}
       JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?JWT_PUBLIC_KEY is required}
@@ -457,8 +460,6 @@ services:
       - polymarket
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
       kafka:
         condition: service_healthy

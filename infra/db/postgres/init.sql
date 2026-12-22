@@ -92,32 +92,47 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'polymarket_chat')\gex
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 CREATE TABLE IF NOT EXISTS conversations (
-    id           UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    listing_id   VARCHAR(100) NOT NULL,
-    buyer_id     UUID         NOT NULL,
-    seller_id    UUID         NOT NULL,
-    created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    updated_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    UNIQUE(listing_id, buyer_id, seller_id)
+    id            UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    listing_id    VARCHAR(100) NOT NULL,
+    listing_title VARCHAR(200) NOT NULL DEFAULT '',
+    listing_image TEXT,
+    buyer_id      UUID         NOT NULL,
+    seller_id     UUID         NOT NULL,
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    UNIQUE(listing_id, buyer_id, seller_id),
+    CHECK (buyer_id <> seller_id)
 );
+
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS listing_title VARCHAR(200) NOT NULL DEFAULT '';
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS listing_image TEXT;
 
 CREATE TABLE IF NOT EXISTS messages (
     id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    conversation_id UUID        REFERENCES conversations(id) ON DELETE CASCADE,
-    listing_id      VARCHAR(100),
+    conversation_id UUID        NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
     sender_id       UUID        NOT NULL,
     content         TEXT        NOT NULL,
     is_read         BOOLEAN     NOT NULL DEFAULT false,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-ALTER TABLE messages ADD COLUMN IF NOT EXISTS listing_id VARCHAR(100);
-ALTER TABLE messages ALTER COLUMN conversation_id DROP NOT NULL;
+-- blocked_id can no longer write to blocker_id.
+CREATE TABLE IF NOT EXISTS blocks (
+    blocker_id UUID        NOT NULL,
+    blocked_id UUID        NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (blocker_id, blocked_id)
+);
 
-CREATE INDEX IF NOT EXISTS idx_messages_conv_id   ON messages(conversation_id);
-CREATE INDEX IF NOT EXISTS idx_messages_listing_id ON messages(listing_id);
-CREATE INDEX IF NOT EXISTS idx_messages_sender_id ON messages(sender_id);
-CREATE INDEX IF NOT EXISTS idx_conv_buyer_seller  ON conversations(buyer_id, seller_id);
+DROP INDEX IF EXISTS idx_messages_conv_id;
+DROP INDEX IF EXISTS idx_messages_sender_id;
+DROP INDEX IF EXISTS idx_messages_listing_id;
+DROP INDEX IF EXISTS idx_conv_buyer_seller;
+CREATE INDEX IF NOT EXISTS idx_messages_page   ON messages(conversation_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_unread ON messages(conversation_id) WHERE NOT is_read;
+CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_conv_buyer      ON conversations(buyer_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_conv_seller     ON conversations(seller_id, updated_at DESC);
 
 -- Config Service (F#)
 SELECT 'CREATE DATABASE polymarket_config'

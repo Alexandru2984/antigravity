@@ -1,23 +1,17 @@
 defmodule ChatService.Application do
+  @moduledoc false
   use Application
 
   @impl true
   def start(_type, _args) do
     children =
-      [
-        maybe_repo(),
-        {Phoenix.PubSub, name: ChatService.PubSub},
-        ChatServiceWeb.Endpoint
-      ]
-      |> Enum.reject(&is_nil/1)
+      [ChatService.Repo, {Phoenix.PubSub, name: ChatService.PubSub}] ++
+        kafka_children() ++ [ChatServiceWeb.Endpoint]
 
-    opts = [strategy: :one_for_one, name: ChatService.Supervisor]
-    Supervisor.start_link(children, opts)
+    Supervisor.start_link(children, strategy: :one_for_one, name: ChatService.Supervisor)
   end
 
-  defp maybe_repo do
-    if Application.get_env(:chat_service, :start_repo?, true) do
-      ChatService.Repo
-    end
+  defp kafka_children do
+    if Application.fetch_env!(:chat_service, :kafka?), do: [ChatService.Kafka], else: []
   end
 end

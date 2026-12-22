@@ -1,22 +1,32 @@
 defmodule ChatServiceWeb.Router do
   use Phoenix.Router
-  import Plug.Conn
 
   pipeline :api do
-    plug :accepts, ["json"]
+    plug(:accepts, ["json"])
+  end
+
+  pipeline :user do
+    plug(ChatServiceWeb.RequireUser)
   end
 
   scope "/", ChatServiceWeb do
-    pipe_through :api
-    get "/health", HealthController, :index
-    get "/ready",  HealthController, :index
+    pipe_through(:api)
+
+    get("/health", HealthController, :live)
+    get("/health/ready", HealthController, :ready)
   end
-end
 
-defmodule ChatServiceWeb.HealthController do
-  use Phoenix.Controller, formats: [:json]
+  scope "/conversations", ChatServiceWeb do
+    pipe_through([:api, :user])
 
-  def index(conn, _params) do
-    json(conn, %{status: "ok", service: "chat-service"})
+    get("/", ConversationController, :index)
+    post("/", ConversationController, :create)
+    get("/unread", ConversationController, :unread)
+    get("/:id", ConversationController, :show)
+    get("/:id/messages", ConversationController, :messages)
+    post("/:id/messages", ConversationController, :reply)
+    post("/:id/read", ConversationController, :read)
+    put("/:id/block", ConversationController, :block)
+    delete("/:id/block", ConversationController, :unblock)
   end
 end
