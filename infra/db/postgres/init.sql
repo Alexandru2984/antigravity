@@ -25,18 +25,6 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at     TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS refresh_tokens (
-    id         UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id    UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token_hash VARCHAR(255) NOT NULL UNIQUE,   -- SHA256 of the opaque token
-    expires_at TIMESTAMPTZ NOT NULL,
-    used       BOOLEAN     NOT NULL DEFAULT false,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_users_email         ON users(email);
-CREATE INDEX IF NOT EXISTS idx_refresh_token_hash  ON refresh_tokens(token_hash);
-CREATE INDEX IF NOT EXISTS idx_refresh_user_id     ON refresh_tokens(user_id);
 
 -- Profile Service
 SELECT 'CREATE DATABASE polymarket_profiles'

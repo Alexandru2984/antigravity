@@ -3,9 +3,9 @@ defmodule AuthService.Accounts.UserTest do
 
   alias AuthService.Accounts.User
 
-  test "changeset normalizes valid registration data into a password hash" do
+  test "registration_changeset normalizes valid registration data into a password hash" do
     changeset =
-      User.changeset(%User{}, %{
+      User.registration_changeset(%User{}, %{
         email: "user@example.com",
         password: "correct horse battery staple"
       })
@@ -15,9 +15,9 @@ defmodule AuthService.Accounts.UserTest do
     refute Ecto.Changeset.get_change(changeset, :password_hash) =~ "correct horse"
   end
 
-  test "changeset rejects invalid email and short password" do
+  test "registration_changeset rejects invalid email and short password" do
     changeset =
-      User.changeset(%User{}, %{
+      User.registration_changeset(%User{}, %{
         email: "not-an-email",
         password: "short"
       })

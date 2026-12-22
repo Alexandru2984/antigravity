@@ -11,8 +11,8 @@ on:
 
 env:
   MIX_ENV: test
-  ELIXIR_VERSION: '1.16'
-  OTP_VERSION: '26'
+  ELIXIR_VERSION: '1.18'
+  OTP_VERSION: '27'
 
 jobs:
   test:
@@ -71,6 +71,9 @@ jobs:
             cat /tmp/auth-service-jwt-public.pem
             echo 'EOF'
           } >> "$GITHUB_ENV"
+
+      - name: Dependency advisories
+        run: cd services/auth-service && mix hex.audit
 
       - name: Compile (warnings as errors)
         run: cd services/auth-service && mix compile --warnings-as-errors

@@ -4,8 +4,9 @@ info:
   version: "1.0.0"
   description: |
     Authentication and authorization service.
-    Issues JWT (RS256) access tokens and opaque refresh tokens.
-    Users can register, log in, refresh tokens, and log out.
+    Issues short-lived JWT (RS256) access tokens in response bodies and opaque,
+    rotating refresh tokens in an HttpOnly, SameSite=Strict cookie (`pm_refresh`).
+    Replaying a rotated refresh token ends the session it belongs to.
 
 servers:
   - url: http://localhost:4020
@@ -23,6 +24,10 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    RefreshCookie:
+      type: apiKey
+      in: cookie
+      name: pm_refresh
 
   schemas:
     RegisterRequest:
@@ -53,28 +58,46 @@ components:
       properties:
         access_token:
           type: string
-          description: JWT access token (RS256), expires in 1 hour
+          description: JWT access token (RS256), expires in 15 minutes
           example: "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
-        refresh_token:
-          type: string
-          description: Opaque refresh token, stored as HttpOnly cookie
-          example: "550e8400-e29b-41d4-a716-446655440000"
         token_type:
           type: string
           enum: [bearer]
         expires_in:
           type: integer
           description: Access token TTL in seconds
-          example: 3600
+          example: 900
         user:
           $ref: '#/components/schemas/UserSummary'
 
-    RefreshRequest:
+    PasswordChange:
       type: object
-      required: [refresh_token]
+      required: [current_password, new_password]
       properties:
-        refresh_token:
+        current_password:
           type: string
+        new_password:
+          type: string
+          minLength: 8
+
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        current:
+          type: boolean
+        ip:
+          type: string
+        user_agent:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
 
     UserSummary:
       type: object
@@ -89,7 +112,7 @@ components:
           type: array
           items:
             type: string
-            enum: [user, seller, admin]
+            enum: [user, admin]
         created_at:
           type: string
           format: date-time
@@ -123,14 +146,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
-        '409':
-          description: Email already registered
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '422':
-          description: Validation error
+          description: Validation error, including an address that is already registered
           content:
             application/json:
               schema:
@@ -160,27 +177,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many failed attempts for this account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /refresh:
     post:
       tags: [auth]
-      summary: Refresh access token using refresh token
+      summary: Exchange the refresh cookie for a new access token
       operationId: refreshToken
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshRequest'
+      security:
+        - RefreshCookie: []
       responses:
         '200':
-          description: New access token issued (refresh token rotated)
+          description: New access token issued, refresh cookie rotated
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
         '401':
-          description: Invalid or expired refresh token
+          description: Invalid, expired or replayed refresh token
           content:
             application/json:
               schema:
@@ -189,15 +208,81 @@ paths:
   /logout:
     post:
       tags: [auth]
-      summary: Invalidate the refresh token
+      summary: End the current session and clear the cookie
       operationId: logout
+      security:
+        - RefreshCookie: []
+      responses:
+        '204':
+          description: Logged out
+
+  /password:
+    put:
+      tags: [auth]
+      summary: Change the password and sign out every other session
+      operationId: changePassword
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+      responses:
+        '204':
+          description: Password changed
+        '422':
+          description: Wrong current password or unacceptable new one
+
+  /sessions:
+    get:
+      tags: [auth]
+      summary: List active sessions
+      operationId: listSessions
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Active sessions, most recently used first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Session'
+    delete:
+      tags: [auth]
+      summary: Sign out every other session
+      operationId: revokeOtherSessions
       security:
         - BearerAuth: []
       responses:
         '204':
-          description: Logged out successfully
-        '401':
-          description: Unauthorized
+          description: Sessions revoked
+
+  /sessions/{id}:
+    delete:
+      tags: [auth]
+      summary: Sign out one session
+      operationId: revokeSession
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Session revoked
+        '404':
+          description: No such session for this user
 
   /me:
     get:
@@ -215,3 +300,79 @@ paths:
                 $ref: '#/components/schemas/UserSummary'
         '401':
           description: Unauthorized
+    delete:
+      tags: [auth]
+      summary: Erase the account
+      operationId: deleteAccount
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password:
+                  type: string
+      responses:
+        '204':
+          description: Account erased
+        '422':
+          description: Wrong password
+
+  /admin/users:
+    get:
+      tags: [auth]
+      summary: Search accounts (admin only)
+      operationId: adminListUsers
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: One page of accounts
+        '403':
+          description: Not an admin
+
+  /admin/users/{id}/status:
+    put:
+      tags: [auth]
+      summary: Suspend or reactivate an account (admin only)
+      operationId: adminSetUserStatus
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_active]
+              properties:
+                is_active:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated account
+        '403':
+          description: Not an admin
+        '404':
+          description: No such account

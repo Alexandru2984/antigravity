@@ -68,7 +68,7 @@ ADMIN_UUID="33333333-3333-3333-3333-333333333333"
 # ── 1. PostgreSQL: Auth Database ─────────────────────────────
 echo "🗄️  Seeding Auth Database (Postgres)..."
 docker exec -i polymarket-postgres psql -U polymarket -d polymarket_auth <<EOF
-TRUNCATE TABLE refresh_tokens, users CASCADE;
+TRUNCATE TABLE users CASCADE;
 
 INSERT INTO users (id, email, password_hash, roles, is_active, inserted_at, updated_at) VALUES
 ('$BUYER_UUID', 'buyer@polymarket.com', '$PASSWORD_HASH', '{user}', true, NOW(), NOW()),

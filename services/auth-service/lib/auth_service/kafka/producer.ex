@@ -14,6 +14,7 @@ defmodule AuthService.Kafka.Producer do
 
   def init(_) do
     brokers = Application.get_env(:auth_service, :kafka_brokers, [{"localhost", 9092}])
+
     case :brod.start_client(brokers, @client_id, auto_start_producers: true) do
       :ok ->
         Logger.info("[Kafka] Producer connected to #{inspect(brokers)}")
@@ -37,12 +38,12 @@ defmodule AuthService.Kafka.Producer do
   end
 
   def handle_cast({:produce, topic, payload}, state) do
-    key   = Map.get(payload, :user_id, "") |> to_string()
+    key = Map.get(payload, :user_id, "") |> to_string()
     value = Jason.encode!(payload)
 
     case :brod.produce_sync(@client_id, topic, :hash, key, value) do
       :ok ->
-        Logger.debug("[Kafka] Produced to #{topic}: #{value}")
+        Logger.debug("[Kafka] Produced to #{topic}")
 
       {:error, reason} ->
         Logger.error("[Kafka] Failed to produce to #{topic}: #{inspect(reason)}")

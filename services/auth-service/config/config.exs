@@ -27,7 +27,7 @@ config :auth_service, AuthService.Guardian,
   allowed_algos: ["RS256"],
   token_verify_module: Guardian.Token.Jwt.Verify,
   token_ttl: %{
-    "access" => {1, :hour},
+    "access" => {15, :minute},
     "refresh" => {30, :day}
   }
 
@@ -63,9 +63,6 @@ config :logger, :console,
 
 # ── Ecto ─────────────────────────────────────────────────────
 config :auth_service, ecto_repos: [AuthService.Repo]
-
-# ── Frontend URL for CORS ─────────────────────────────────────
-config :auth_service, :frontend_url, System.get_env("FRONTEND_URL") || "http://localhost:3000"
 
 # ── Import env-specific overrides ────────────────────────────
 import_config "#{config_env()}.exs"

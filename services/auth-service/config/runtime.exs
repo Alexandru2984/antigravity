@@ -35,14 +35,16 @@ jwt_private_key =
 # Build the RS256 signing key as a proper JOSE JWK from the PEM. Passing
 # %{"pem" => ...} is not parsed as PEM by this Guardian/JOSE version and fails
 # token creation with a missing-kty error.
-config :auth_service, AuthService.Guardian, secret_key: JOSE.JWK.from_pem(jwt_private_key)
+config :auth_service, AuthService.Guardian,
+  secret_key: jwt_private_key |> String.replace("\\n", "\n") |> JOSE.JWK.from_pem()
+
+# Browsers only send the refresh cookie over HTTPS. Turn this off solely for
+# plain-HTTP development on a host other than localhost.
+config :auth_service, :secure_cookies?, System.get_env("COOKIE_SECURE", "true") != "false"
 
 if prod? do
   # The secret key base is used to sign/encrypt cookies and other secrets.
-  # A default is provided here, but in production we require it to be set.
-  secret_key_base =
-    System.get_env("SECRET_KEY_BASE") ||
-      "dev_secret_key_base_replace_in_production_must_be_64_chars_min_placeholder_value_for_safety"
+  secret_key_base = System.fetch_env!("SECRET_KEY_BASE")
 
   config :auth_service, AuthServiceWeb.Endpoint,
     http: [

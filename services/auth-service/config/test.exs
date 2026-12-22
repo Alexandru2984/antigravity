@@ -15,3 +15,10 @@ config :auth_service, AuthService.Repo,
 config :auth_service, :redis_url, System.get_env("REDIS_URL") || "redis://localhost:6379"
 config :auth_service, :kafka_brokers, [{"localhost", 9092}]
 config :auth_service, :start_kafka_producer?, false
+
+# Cheap hashing keeps the suite fast; production uses the library default.
+config :bcrypt_elixir, :log_rounds, 4
+
+config :opentelemetry, traces_exporter: :none
+
+config :logger, level: :warning

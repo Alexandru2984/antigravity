@@ -5,26 +5,28 @@ defmodule AuthService.RedisPool do
   """
 
   @pool_name :redis_pool
-  @pool_size  5
-  @timeout    5_000
+  @pool_size 5
+  @timeout 5_000
 
   def child_spec(_opts) do
     pool_opts = [
-      name:   {:local, @pool_name},
+      name: {:local, @pool_name},
       worker_module: AuthService.RedisWorker,
-      size:    @pool_size,
+      size: @pool_size,
       max_overflow: 2
     ]
+
     :poolboy.child_spec(@pool_name, pool_opts, [])
   end
 
   def start_link(opts \\ []) do
     pool_opts = [
-      name:   {:local, @pool_name},
+      name: {:local, @pool_name},
       worker_module: AuthService.RedisWorker,
-      size:    @pool_size,
+      size: @pool_size,
       max_overflow: 2
     ]
+
     :poolboy.start_link(pool_opts, opts)
   end
 
@@ -32,6 +34,15 @@ defmodule AuthService.RedisPool do
     :poolboy.transaction(
       @pool_name,
       fn worker -> AuthService.RedisWorker.command(worker, cmd) end,
+      @timeout
+    )
+  end
+
+  @doc "Runs several commands atomically (MULTI/EXEC)."
+  def transaction(cmds) do
+    :poolboy.transaction(
+      @pool_name,
+      fn worker -> AuthService.RedisWorker.transaction(worker, cmds) end,
       @timeout
     )
   end
@@ -52,11 +63,13 @@ defmodule AuthService.RedisWorker do
     uri = URI.parse(redis_url)
     host = uri.host || "localhost"
     port = uri.port || 6379
-    password = case uri.userinfo do
-      ":" <> pw -> pw
-      pw when is_binary(pw) -> pw
-      _ -> nil
-    end
+
+    password =
+      case uri.userinfo do
+        ":" <> pw -> pw
+        pw when is_binary(pw) -> pw
+        _ -> nil
+      end
 
     opts = [host: host, port: port] ++ if password, do: [password: password], else: []
     {:ok, conn} = Redix.start_link(opts)
@@ -65,6 +78,14 @@ defmodule AuthService.RedisWorker do
 
   def command(worker, cmd) do
     GenServer.call(worker, {:command, cmd})
+  end
+
+  def transaction(worker, cmds) do
+    GenServer.call(worker, {:transaction, cmds})
+  end
+
+  def handle_call({:transaction, cmds}, _from, conn) do
+    {:reply, Redix.transaction_pipeline(conn, cmds), conn}
   end
 
   def handle_call({:command, cmd}, _from, conn) do
