@@ -1,4 +1,4 @@
-name: CI — Stream Processor (Scala / Akka)
+name: CI — Stream Processor (Scala / Pekko)
 
 on:
   push:
