@@ -59,7 +59,7 @@ databases:
   # ── Wave B: event spine + remaining stores ─────────────────
   zookeeper:
     enabled: true
-    image: confluentinc/cp-zookeeper:7.6.1
+    image: confluentinc/cp-zookeeper:7.9.11
     dataPath: /var/lib/zookeeper
     pvcSize: 1Gi
     memLimit: 400Mi
@@ -73,7 +73,7 @@ databases:
       - { name: ZOOKEEPER_TICK_TIME, value: "2000" }
   kafka:
     enabled: true
-    image: confluentinc/cp-kafka:7.6.1
+    image: confluentinc/cp-kafka:7.9.11
     dataPath: /var/lib/kafka/data
     pvcSize: 4Gi
     memLimit: 1200Mi
@@ -98,7 +98,7 @@ databases:
     readyDelay: 30
   mysql:
     enabled: true
-    image: mysql:8.3
+    image: mysql:8.4
     dataPath: /var/lib/mysql
     pvcSize: 2Gi
     memLimit: 700Mi
@@ -113,7 +113,7 @@ databases:
     readyDelay: 20
   clickhouse:
     enabled: true
-    image: clickhouse/clickhouse-server:24.3-alpine
+    image: clickhouse/clickhouse-server:26.8-alpine
     dataPath: /var/lib/clickhouse
     pvcSize: 2Gi
     memLimit: 1Gi
@@ -128,7 +128,7 @@ databases:
     readyDelay: 15
   neo4j:
     enabled: true
-    image: neo4j:5.18-community
+    image: neo4j:5.26-community
     dataPath: /data
     pvcSize: 2Gi
     memLimit: 1Gi
@@ -160,7 +160,7 @@ databases:
       - { name: MINIO_ROOT_PASSWORD, key: MINIO_ROOT_PASSWORD }
   opensearch:
     enabled: true
-    image: opensearchproject/opensearch:2.13.0
+    image: opensearchproject/opensearch:2.19.9
     dataPath: /usr/share/opensearch/data
     pvcSize: 3Gi
     memLimit: 1600Mi

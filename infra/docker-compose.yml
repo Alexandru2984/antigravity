@@ -86,7 +86,7 @@ services:
   # Used by: review-service (Laravel RAD, tabular reviews)
   mysql:
     <<: *stateful_security
-    image: mysql:8.3
+    image: mysql:8.4
     container_name: polymarket-mysql
     restart: unless-stopped
     mem_limit: 700m
@@ -135,7 +135,7 @@ services:
   # Used by: analytics-service, stream-processor (OLAP columnar)
   clickhouse:
     <<: *stateful_security
-    image: clickhouse/clickhouse-server:24.3-alpine
+    image: clickhouse/clickhouse-server:26.8-alpine
     container_name: polymarket-clickhouse
     restart: unless-stopped
     mem_limit: 1g
@@ -162,7 +162,7 @@ services:
   # Used by: search-service (full-text + geo search + faceted)
   opensearch:
     <<: *stateful_security
-    image: opensearchproject/opensearch:2.13.0
+    image: opensearchproject/opensearch:2.19.9
     container_name: polymarket-opensearch
     restart: unless-stopped
     mem_limit: 1536m
@@ -186,7 +186,7 @@ services:
   # OpenSearch Dashboard
   opensearch-dashboards:
     <<: *stateful_security
-    image: opensearchproject/opensearch-dashboards:2.13.0
+    image: opensearchproject/opensearch-dashboards:2.19.9
     container_name: polymarket-opensearch-dashboards
     restart: unless-stopped
     mem_limit: 512m
@@ -207,7 +207,7 @@ services:
   # Used by: ml-service (recommendation graph, co-purchase)
   neo4j:
     <<: *stateful_security
-    image: neo4j:5.18-community
+    image: neo4j:5.26-community
     container_name: polymarket-neo4j
     restart: unless-stopped
     mem_limit: 1g
@@ -236,7 +236,7 @@ services:
   # Event spine for all services
   zookeeper:
     <<: *stateful_security
-    image: confluentinc/cp-zookeeper:7.6.1
+    image: confluentinc/cp-zookeeper:7.9.11
     container_name: polymarket-zookeeper
     restart: unless-stopped
     mem_limit: 400m
@@ -255,7 +255,7 @@ services:
 
   kafka:
     <<: *stateful_security
-    image: confluentinc/cp-kafka:7.6.1
+    image: confluentinc/cp-kafka:7.9.11
     container_name: polymarket-kafka
     restart: unless-stopped
     mem_limit: 1g
