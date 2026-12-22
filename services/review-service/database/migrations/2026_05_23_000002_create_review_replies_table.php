@@ -8,6 +8,11 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Older installations created the tables from infra/db/mysql/init.sql.
+        if (Schema::hasTable('review_replies')) {
+            return;
+        }
+
         Schema::create('review_replies', function (Blueprint $table): void {
             $table->id();
             $table->string('review_id', 36);

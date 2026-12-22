@@ -16,10 +16,12 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
-        <env name="APP_KEY" value="test-review-service-key-32-bytes"/>
+        <env name="APP_KEY" value="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="/>
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="INTERNAL_SERVICE_TOKEN" value="test-internal-token"/>
-        <env name="KAFKA_BROKERS" value="127.0.0.1:9092"/>
+        <env name="CACHE_STORE" value="array"/>
+        <env name="LOG_CHANNEL" value="null"/>
+        <env name="LISTING_SERVICE_URL" value="http://listing.test"/>
     </php>
 </phpunit>

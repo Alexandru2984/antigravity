@@ -30,14 +30,16 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: pdo, pdo_mysql, pdo_sqlite, mbstring, bcmath, json, rdkafka
-          coverage: xdebug
+          extensions: pdo_mysql, pdo_sqlite, mbstring, rdkafka
+          coverage: none
       - name: Composer install
         run: cd services/review-service && composer install --no-interaction --prefer-dist
+      - name: Dependency advisories
+        run: cd services/review-service && composer audit --locked
       - name: PHP syntax check
         run: |
           cd services/review-service
-          find app bootstrap public routes -name '*.php' -print0 \
+          find app bootstrap config database public routes -name '*.php' -print0 \
             | xargs -0 -n1 php -l
       - name: Laravel Pint (lint)
         run: cd services/review-service && vendor/bin/pint --test
@@ -52,12 +54,11 @@ jobs:
           DB_USERNAME: polymarket
           DB_PASSWORD: test
           INTERNAL_SERVICE_TOKEN: test-internal-token
-          KAFKA_BROKERS: 127.0.0.1:9092
         run: |
           cd services/review-service
           mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs
           php artisan migrate --force
-          vendor/bin/phpunit --coverage-text
+          vendor/bin/phpunit
 
   docker:
     needs: test

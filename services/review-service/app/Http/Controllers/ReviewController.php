@@ -2,127 +2,140 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\ReviewResource;
 use App\Models\Review;
+use App\Services\Events;
+use App\Services\Listings;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Str;
-use RdKafka\Producer;
+use Illuminate\Http\Response;
 
-class ReviewController extends Controller
+/**
+ * Buyers rate a seller once per listing, and only after the seller has agreed to
+ * sell to them, so ratings cannot be inflated or sabotaged by strangers.
+ */
+class ReviewController
 {
-    public function index(): JsonResponse
+    private const PER_PAGE = 20;
+
+    public function byListing(Request $request, string $listingId): JsonResponse
     {
-        return response()->json(Review::latest()->paginate(20));
+        return $this->page($request, Review::where('listing_id', $listingId));
     }
 
-    public function store(Request $request): JsonResponse
+    public function bySeller(Request $request, string $sellerId): JsonResponse
     {
-        $userId = $this->requireGatewayUser($request);
+        return $this->page($request, Review::where('seller_id', strtolower($sellerId)));
+    }
 
-        $validated = $request->validate([
+    public function show(string $id): ReviewResource
+    {
+        return new ReviewResource(Review::with('reply')->findOrFail($id));
+    }
+
+    public function store(Request $request, Listings $listings, Events $events): JsonResponse
+    {
+        $input = $request->validate([
             'listing_id' => 'required|string',
-            'rating' => 'required|integer|min:1|max:5',
+            'rating' => 'required|integer|between:1,5',
             'body' => 'required|string|min:10|max:2000',
         ]);
-
-        $review = Review::create([
-            'id' => Str::uuid(),
-            'listing_id' => $validated['listing_id'],
-            'reviewer_id' => $userId,
-            'rating' => $validated['rating'],
-            'body' => $validated['body'],
-        ]);
+        $userId = $request->attributes->get('user_id');
 
         try {
-            if (! app()->environment('testing') && class_exists(Producer::class)) {
-                $kafka = new Producer;
-                $kafka->addBrokers(env('KAFKA_BROKERS', 'kafka:9092'));
-                $topic = $kafka->newTopic('reviews.created');
-                $topic->produce(RD_KAFKA_PARTITION_UA, 0, json_encode([
-                    'review_id' => $review->id,
-                    'listing_id' => $review->listing_id,
-                    'rating' => $review->rating,
-                    'reviewer_id' => $userId,
-                ]));
-                $kafka->flush(3000);
-            }
-        } catch (\Throwable $e) {
-            \Log::warning('Kafka publish failed: '.$e->getMessage());
+            $deal = $listings->deal($input['listing_id'], $userId);
+        } catch (ConnectionException|RequestException $e) {
+            report($e);
+            abort(503);
         }
+        abort_if($deal === null, 404);
+        abort_if(! $deal['agreed'] || $deal['seller_id'] === $userId, 403,
+            'Only buyers whose offer was accepted can leave a review');
 
-        return response()->json($review, 201);
+        try {
+            $review = Review::create([
+                ...$input,
+                'listing_title' => $deal['title'],
+                'seller_id' => $deal['seller_id'],
+                'reviewer_id' => $userId,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            abort(409, 'You have already reviewed this listing');
+        }
+        $events->reviewCreated($review);
+
+        return (new ReviewResource($review))->response()->setStatusCode(201);
     }
 
-    public function show(string $id): JsonResponse
+    public function update(Request $request, string $id): ReviewResource
     {
-        return response()->json(Review::findOrFail($id));
+        $review = Review::with('reply')->findOrFail($id);
+        abort_unless($review->reviewer_id === $request->attributes->get('user_id'), 403);
+
+        $review->update($request->validate([
+            'rating' => 'sometimes|required|integer|between:1,5',
+            'body' => 'sometimes|required|string|min:10|max:2000',
+        ]));
+
+        return new ReviewResource($review);
     }
 
-    public function update(Request $request, string $id): JsonResponse
+    public function destroy(Request $request, string $id): Response
     {
-        $this->requireGatewayUser($request);
-
         $review = Review::findOrFail($id);
-        $this->authorize($request, $review);
-
-        $validated = $request->validate([
-            'rating' => 'sometimes|integer|min:1|max:5',
-            'body' => 'sometimes|string|min:10|max:2000',
-        ]);
-
-        $review->update($validated);
-
-        return response()->json($review);
-    }
-
-    public function destroy(Request $request, string $id): JsonResponse
-    {
-        $this->requireGatewayUser($request);
-
-        $review = Review::findOrFail($id);
-        $this->authorize($request, $review);
+        $isAuthor = $review->reviewer_id === $request->attributes->get('user_id');
+        abort_unless($isAuthor || $request->attributes->get('is_admin'), 403);
         $review->delete();
 
-        return response()->json(['deleted' => true]);
+        return response()->noContent();
     }
 
-    public function byListing(string $listingId): JsonResponse
+    /** Creates or replaces the seller's public answer. */
+    public function reply(Request $request, string $id): ReviewResource
     {
-        $reviews = Review::where('listing_id', $listingId)
-            ->orderBy('created_at', 'desc')
-            ->paginate(20);
+        $review = Review::findOrFail($id);
+        $userId = $request->attributes->get('user_id');
+        abort_unless($review->seller_id === $userId, 403);
 
-        $avg = Review::where('listing_id', $listingId)->avg('rating');
+        $input = $request->validate(['body' => 'required|string|min:2|max:1000']);
+        $review->reply()->updateOrCreate([], [...$input, 'seller_id' => $userId]);
+
+        return new ReviewResource($review->load('reply'));
+    }
+
+    /** @param Builder<Review> $reviews */
+    private function page(Request $request, Builder $reviews): JsonResponse
+    {
+        $page = min(max((int) $request->query('page', '1'), 1), 1000);
+        $distribution = $reviews->clone()
+            ->selectRaw('rating, COUNT(*) AS total')
+            ->groupBy('rating')
+            ->pluck('total', 'rating');
+        $total = (int) $distribution->sum();
+        $stars = $distribution->reduce(fn (int $sum, $n, $rating) => $sum + $n * $rating, 0);
+
+        $data = $reviews->with('reply')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->forPage($page, self::PER_PAGE)
+            ->get();
 
         return response()->json([
-            'reviews' => $reviews,
-            'average_rating' => round((float) $avg, 2),
+            'data' => ReviewResource::collection($data),
+            'total' => $total,
+            'page' => $page,
+            'limit' => self::PER_PAGE,
+            'has_next' => $page * self::PER_PAGE < $total,
+            'summary' => [
+                'average' => $total > 0 ? round($stars / $total, 2) : null,
+                'count' => $total,
+                'distribution' => collect(range(1, 5))
+                    ->mapWithKeys(fn (int $rating) => [$rating => (int) ($distribution[$rating] ?? 0)]),
+            ],
         ]);
-    }
-
-    private function authorize(Request $request, Review $review): void
-    {
-        $userId = $request->header('X-User-Id');
-        if ($userId !== $review->reviewer_id) {
-            abort(403, 'Forbidden');
-        }
-    }
-
-    private function requireGatewayUser(Request $request): string
-    {
-        $expectedToken = (string) Config::get('services.internal.token', env('INTERNAL_SERVICE_TOKEN', ''));
-        $actualToken = (string) $request->header('X-Internal-Service-Token', '');
-
-        if ($expectedToken === '' || ! hash_equals($expectedToken, $actualToken)) {
-            abort(401, 'Missing or invalid internal service token');
-        }
-
-        $userId = (string) $request->header('X-User-Id', '');
-        if ($userId === '') {
-            abort(401, 'Missing user context');
-        }
-
-        return $userId;
     }
 }

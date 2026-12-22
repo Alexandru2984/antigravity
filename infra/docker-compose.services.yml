@@ -316,17 +316,16 @@ services:
       POSTGRES_USER: polymarket
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?JWT_PUBLIC_KEY is required}
-      FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
-      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
-      IMAGE_SERVICE_URL: http://image-service:4004
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      KAFKA_BROKERS: kafka:29092
     networks:
       - polymarket
     depends_on:
       postgres:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "java", "-jar", "app.jar", "--health"]
+      test: ["CMD-SHELL", "wget -qO- \"http://127.0.0.1:$${PORT:-4007}/health\" || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -363,7 +362,7 @@ services:
 
   # ── Review Service (PHP / Laravel) ──────────────────────────
   review-service:
-    <<: *app_security
+    <<: *readonly_app_security
     build:
       context: ../services/review-service
       dockerfile: Dockerfile
@@ -373,7 +372,6 @@ services:
     expose:
       - "4009"
     environment:
-      APP_ENV: local
       APP_KEY: ${REVIEW_APP_KEY:?REVIEW_APP_KEY is required}
       DB_CONNECTION: mysql
       DB_HOST: mysql
@@ -383,6 +381,7 @@ services:
       DB_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
       KAFKA_BROKERS: kafka:29092
+      LISTING_SERVICE_URL: http://listing-service:4002
       PORT: 4009
     networks:
       - polymarket

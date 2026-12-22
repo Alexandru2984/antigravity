@@ -2,21 +2,22 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Review extends Model
 {
-    protected $table = 'reviews';
+    use HasUuids;
 
     protected $fillable = [
-        'id', 'listing_id', 'reviewer_id', 'rating', 'body',
+        'listing_id', 'listing_title', 'seller_id', 'reviewer_id', 'rating', 'body',
     ];
 
-    protected $casts = [
-        'rating' => 'integer',
-    ];
+    protected $casts = ['rating' => 'integer'];
 
-    public $incrementing = false;
-
-    protected $keyType = 'string';
+    public function reply(): HasOne
+    {
+        return $this->hasOne(ReviewReply::class);
+    }
 }
