@@ -287,6 +287,30 @@ paths:
         '200':
           description: Categories
 
+  /listings/price-guide:
+    get:
+      summary: Price range of comparable live listings
+      operationId: priceGuide
+      parameters:
+        - { name: category, in: query, required: true, schema: { type: string } }
+        - { name: currency, in: query, required: true, schema: { type: string, enum: [RON, EUR, USD] } }
+        - { name: subcategory, in: query, schema: { type: string } }
+        - { name: condition, in: query, schema: { type: string, enum: [new, used, refurbished, damaged] } }
+      responses:
+        '200':
+          description: Quartiles in the smallest currency unit; null when fewer than five listings compare
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:  { type: integer }
+                  low:    { type: [integer, 'null'] }
+                  median: { type: [integer, 'null'] }
+                  high:   { type: [integer, 'null'] }
+        '422':
+          description: Category or currency missing
+
   /listings/mine:
     get:
       summary: The caller's own listings
@@ -365,6 +389,16 @@ paths:
       responses:
         '200':
           description: Listings
+
+  /listings/{id}/view:
+    post:
+      summary: Count a visit (visits of the seller are ignored)
+      operationId: viewListing
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204':
+          description: Received
 
   /listings/{id}/renew:
     post:
