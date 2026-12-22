@@ -24,7 +24,7 @@ sudo ufw route allow from 10.42.0.0/16
 ```bash
 curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--flannel-backend=none \
   --disable-network-policy --disable=traefik --disable=servicelb \
-  --write-kubeconfig-mode=644" sh -
+  --write-kubeconfig-mode=600" sh -
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 ```
 

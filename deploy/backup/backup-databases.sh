@@ -15,6 +15,7 @@ shopt -s lastpipe
 BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/polymarket}"
 KEEP_DAYS="${KEEP_DAYS:-7}"
 DEST="$BACKUP_ROOT/$(date +%Y%m%d-%H%M%S)"
+umask 077 # Dumps hold password hashes and private messages.
 mkdir -p "$DEST"
 fail=0
 log()  { echo "[$(date +%H:%M:%S)] $*"; }
@@ -45,7 +46,7 @@ clickhouse() {
   done
   return $rc; }
 volsnap() { # container path label  — crash-consistent tar of a data volume
-  docker run --rm --volumes-from "$1" -v "$DEST":/bk alpine \
+  docker run --rm --volumes-from "$1" -v "$DEST":/bk alpine:3.22 \
     tar czf "/bk/$3-data.tar.gz" -C "$2" . ; }
 
 log "backup -> $DEST"
