@@ -13,21 +13,31 @@ jobs:
   test:
     name: Lint & Test
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7.2-alpine
+        ports: ['6379:6379']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
+          go-version: '1.27'
+          check-latest: true
           cache-dependency-path: services/feed-service/go.sum
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v6
-        with:
-          working-directory: services/feed-service
-          version: v1.64.8
+      - name: Lint
+        run: |
+          cd services/feed-service
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+      - name: Known vulnerabilities
+        run: cd services/feed-service && go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - name: Test
+        env:
+          REDIS_URL: redis://localhost:6379
         run: cd services/feed-service && go test ./... -race -coverprofile=coverage.out
       - name: Build
-        run: cd services/feed-service && go build -o /tmp/feed-service-ci ./cmd/main.go
+        run: cd services/feed-service && go build -o /tmp/feed-service-ci ./cmd
 
   docker:
     needs: test

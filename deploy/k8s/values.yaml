@@ -429,17 +429,13 @@ services:
     port: 4008
     memLimit: 200Mi
     envSecret:
-      - { name: SURREALDB_PASS, key: SURREALDB_PASSWORD }
       - { name: REDIS_PASSWORD, key: REDIS_PASSWORD }
       - { name: INTERNAL_SERVICE_TOKEN, key: INTERNAL_SERVICE_TOKEN }
     env:
       - { name: PORT, value: "4008" }
-      - { name: SURREALDB_URL, value: "ws://surrealdb:8000/rpc" }
-      - { name: SURREALDB_USER, value: polymarket }
-      - { name: SURREALDB_NS, value: polymarket }
-      - { name: SURREALDB_DB, value: feed }
       - { name: REDIS_URL, value: "redis://:$(REDIS_PASSWORD)@redis:6379" }
       - { name: KAFKA_BROKERS, value: "kafka:29092" }
+      - { name: LISTING_SERVICE_URL, value: "http://listing-service:4002" }
   review-service:
     enabled: true
     image: docker.io/library/infra-review-service:latest

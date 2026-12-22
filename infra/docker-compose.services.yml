@@ -344,19 +344,13 @@ services:
       - "4008"
     environment:
       PORT: 4008
-      SURREALDB_URL: ws://surrealdb:8000/rpc
-      SURREALDB_USER: polymarket
-      SURREALDB_PASS: ${SURREALDB_PASSWORD:?SURREALDB_PASSWORD is required}
-      SURREALDB_NS: polymarket
-      SURREALDB_DB: feed
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
       KAFKA_BROKERS: kafka:29092
+      LISTING_SERVICE_URL: http://listing-service:4002
     networks:
       - polymarket
     depends_on:
-      surrealdb:
-        condition: service_healthy
       redis:
         condition: service_healthy
       kafka:

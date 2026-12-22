@@ -1,155 +1,222 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
+
+	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 )
 
-func TestRedisOptionsParsesRedisURL(t *testing.T) {
-	t.Setenv("REDIS_URL", "redis://:secret@redis:6379/2")
+const token = "test-token"
 
-	options := redisOptions()
+type fixture struct {
+	t        *testing.T
+	follows  *Follows
+	routes   http.Handler
+	upstream http.HandlerFunc
+}
 
-	if options.Addr != "redis:6379" {
-		t.Fatalf("Addr = %q, want redis:6379", options.Addr)
+// newFixture needs the Redis named by REDIS_URL. Every test uses fresh ids, so
+// they do not disturb each other.
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	options, err := redis.ParseURL(getEnv("REDIS_URL", "redis://localhost:6379"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if options.Password != "secret" {
-		t.Fatalf("Password = %q, want secret", options.Password)
+	client := redis.NewClient(options)
+	t.Cleanup(func() { _ = client.Close() })
+	if err := client.Ping(context.Background()).Err(); err != nil {
+		if os.Getenv("REDIS_URL") == "" {
+			t.Skip("REDIS_URL is not set")
+		}
+		t.Fatal(err)
 	}
-	if options.DB != 2 {
-		t.Fatalf("DB = %d, want 2", options.DB)
+
+	f := &fixture{t: t, follows: &Follows{redis: client}}
+	listings := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.upstream(w, r)
+	}))
+	t.Cleanup(listings.Close)
+	f.routes = (&Server{
+		follows: f.follows, token: token, listingURL: listings.URL, http: http.DefaultClient,
+	}).routes()
+	return f
+}
+
+func (f *fixture) call(user, method, path string) (int, map[string]any) {
+	f.t.Helper()
+	request := httptest.NewRequest(method, path, nil)
+	if user != "" {
+		request.Header.Set("X-Internal-Service-Token", token)
+		request.Header.Set("X-User-Id", user)
+		f.t.Cleanup(func() { _ = f.follows.forget(context.Background(), user) })
+	}
+	response := httptest.NewRecorder()
+	f.routes.ServeHTTP(response, request)
+	var body map[string]any
+	_ = json.Unmarshal(response.Body.Bytes(), &body)
+	return response.Code, body
+}
+
+func (f *fixture) expect(user, method, path string, status int) map[string]any {
+	f.t.Helper()
+	got, body := f.call(user, method, path)
+	if got != status {
+		f.t.Fatalf("%s %s = %d, want %d (%v)", method, path, got, status, body)
+	}
+	return body
+}
+
+func TestFollowing(t *testing.T) {
+	f := newFixture(t)
+	user, seller := uuid.NewString(), uuid.NewString()
+
+	f.expect(user, "POST", "/feed/follow/"+seller, 204)
+	f.expect(user, "POST", "/feed/follow/"+strings.ToUpper(seller), 204)
+	if got := f.expect("", "GET", "/feed/followers/"+seller, 200)["followers"]; got != 1.0 {
+		t.Fatalf("followers = %v, want 1", got)
+	}
+	if got := fmt.Sprint(f.expect(user, "GET", "/feed/following", 200)["data"]); got != "["+seller+"]" {
+		t.Fatalf("following = %v", got)
+	}
+
+	f.expect(user, "DELETE", "/feed/follow/"+seller, 204)
+	f.expect(user, "DELETE", "/feed/follow/"+seller, 204)
+	if got := f.expect("", "GET", "/feed/followers/"+seller, 200)["followers"]; got != 0.0 {
+		t.Fatalf("followers = %v, want 0", got)
+	}
+
+	f.expect(user, "POST", "/feed/follow/"+user, 422)
+	f.expect(user, "POST", "/feed/follow/nobody", 404)
+}
+
+func TestFollowsAreLimited(t *testing.T) {
+	f := newFixture(t)
+	user := uuid.NewString()
+	for range maxFollows {
+		if err := f.follows.add(context.Background(), user, uuid.NewString()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.expect(user, "POST", "/feed/follow/"+uuid.NewString(), 409)
+}
+
+func TestOnlyTheGatewayMayActForAUser(t *testing.T) {
+	f := newFixture(t)
+	for _, header := range []http.Header{
+		{},
+		{"X-User-Id": {uuid.NewString()}},
+		{"X-User-Id": {uuid.NewString()}, "X-Internal-Service-Token": {"wrong"}},
+		{"X-Internal-Service-Token": {token}},
+		{"X-User-Id": {"someone"}, "X-Internal-Service-Token": {token}},
+	} {
+		request := httptest.NewRequest("GET", "/feed/", nil)
+		request.Header = header
+		response := httptest.NewRecorder()
+		f.routes.ServeHTTP(response, request)
+		if response.Code != http.StatusUnauthorized {
+			t.Errorf("%v = %d, want 401", header, response.Code)
+		}
 	}
 }
 
-func TestRedisOptionsFallsBackToAddr(t *testing.T) {
-	t.Setenv("REDIS_URL", "redis:6379")
+func TestFeedAsksForTheFollowedSellers(t *testing.T) {
+	f := newFixture(t)
+	user, seller := uuid.NewString(), uuid.NewString()
+	f.expect(user, "POST", "/feed/follow/"+seller, 204)
 
-	options := redisOptions()
+	f.upstream = func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		want := fmt.Sprintf(`{"limit":5,"page":2,"seller_ids":["%s"]}`, seller)
+		if string(body) != want || r.Header.Get("X-Internal-Service-Token") != token {
+			t.Errorf("listing-service got %s", body)
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"1"}],"total":6}`))
+	}
+	if got := f.expect(user, "GET", "/feed/?page=2&limit=5", 200)["total"]; got != 6.0 {
+		t.Fatalf("total = %v", got)
+	}
 
-	if options.Addr != "redis:6379" {
-		t.Fatalf("Addr = %q, want redis:6379", options.Addr)
+	f.upstream = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }
+	f.expect(user, "GET", "/feed/", 503)
+}
+
+func TestFollowersHearAboutNewListings(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	one, two, seller := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	f.expect(one, "POST", "/feed/follow/"+seller, 204)
+	f.expect(two, "POST", "/feed/follow/"+seller, 204)
+
+	event := fmt.Appendf(nil, `{"id":"abc","title":"Bicicletă","seller_id":"%s"}`, seller)
+	records, err := f.follows.handle(ctx, topicCreated, event)
+	if err != nil || len(records) != 2 {
+		t.Fatalf("got %d notifications, error %v", len(records), err)
+	}
+	for _, record := range records {
+		var note struct {
+			UserID string            `json:"user_id"`
+			Type   string            `json:"type"`
+			Data   map[string]string `json:"data"`
+		}
+		if err := json.Unmarshal(record.Value, &note); err != nil {
+			t.Fatal(err)
+		}
+		if note.UserID != one && note.UserID != two || note.Data["title"] != "Bicicletă" {
+			t.Errorf("unexpected notification %s", record.Value)
+		}
+	}
+
+	for _, malformed := range []string{"", "[]", `{"id":"abc"}`, `{"seller_id":"x"}`} {
+		if records, err := f.follows.handle(ctx, topicCreated, []byte(malformed)); err != nil || records != nil {
+			t.Errorf("%q = %v, %v", malformed, records, err)
+		}
 	}
 }
 
-func TestNormalizePagination(t *testing.T) {
-	tests := []struct {
-		name       string
-		pageValue  string
-		limitValue string
-		wantPage   int
-		wantLimit  int
+func TestDeletedAccountsAreForgotten(t *testing.T) {
+	f := newFixture(t)
+	leaver, other := uuid.NewString(), uuid.NewString()
+	f.expect(leaver, "POST", "/feed/follow/"+other, 204)
+	f.expect(other, "POST", "/feed/follow/"+leaver, 204)
+
+	event := fmt.Appendf(nil, `{"user_id":"%s"}`, leaver)
+	for range 2 {
+		if _, err := f.follows.handle(context.Background(), topicDeleted, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := f.expect("", "GET", "/feed/followers/"+other, 200)["followers"]; got != 0.0 {
+		t.Errorf("followers = %v, want 0", got)
+	}
+	if got := f.expect(other, "GET", "/feed/following", 200)["data"]; len(got.([]any)) != 0 {
+		t.Errorf("following = %v, want none", got)
+	}
+}
+
+func TestPagination(t *testing.T) {
+	for _, test := range []struct {
+		page, limit         string
+		wantPage, wantLimit int
 	}{
-		{
-			name:      "defaults empty values",
-			wantPage:  1,
-			wantLimit: 20,
-		},
-		{
-			name:       "accepts valid values",
-			pageValue:  "3",
-			limitValue: "50",
-			wantPage:   3,
-			wantLimit:  50,
-		},
-		{
-			name:       "clamps invalid page and high limit",
-			pageValue:  "0",
-			limitValue: "101",
-			wantPage:   1,
-			wantLimit:  20,
-		},
-		{
-			name:       "clamps non numeric input",
-			pageValue:  "abc",
-			limitValue: "def",
-			wantPage:   1,
-			wantLimit:  20,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			page, limit := normalizePagination(tt.pageValue, tt.limitValue)
-
-			if page != tt.wantPage {
-				t.Fatalf("page = %d, want %d", page, tt.wantPage)
-			}
-			if limit != tt.wantLimit {
-				t.Fatalf("limit = %d, want %d", limit, tt.wantLimit)
-			}
-		})
-	}
-}
-
-func TestRequireGatewayUserRequiresConfiguredToken(t *testing.T) {
-	if err := os.Unsetenv("INTERNAL_SERVICE_TOKEN"); err != nil {
-		t.Fatalf("Unsetenv: %v", err)
-	}
-
-	req := httptest.NewRequest(http.MethodPost, "/feed/follow/seller-1", nil)
-	res := httptest.NewRecorder()
-
-	_, ok := requireGatewayUser(res, req)
-
-	if ok {
-		t.Fatal("expected request to be rejected")
-	}
-	if res.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", res.Code)
-	}
-}
-
-func TestRequireGatewayUserRejectsBadToken(t *testing.T) {
-	t.Setenv("INTERNAL_SERVICE_TOKEN", "expected-token")
-
-	req := httptest.NewRequest(http.MethodPost, "/feed/follow/seller-1", nil)
-	req.Header.Set("X-Internal-Service-Token", "wrong-token")
-	req.Header.Set("X-User-Id", "user-123")
-	res := httptest.NewRecorder()
-
-	_, ok := requireGatewayUser(res, req)
-
-	if ok {
-		t.Fatal("expected request to be rejected")
-	}
-	if res.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401", res.Code)
-	}
-}
-
-func TestRequireGatewayUserRejectsMissingUserContext(t *testing.T) {
-	t.Setenv("INTERNAL_SERVICE_TOKEN", "expected-token")
-
-	req := httptest.NewRequest(http.MethodPost, "/feed/follow/seller-1", nil)
-	req.Header.Set("X-Internal-Service-Token", "expected-token")
-	res := httptest.NewRecorder()
-
-	_, ok := requireGatewayUser(res, req)
-
-	if ok {
-		t.Fatal("expected request to be rejected")
-	}
-	if res.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401", res.Code)
-	}
-}
-
-func TestRequireGatewayUserAcceptsGatewayContext(t *testing.T) {
-	t.Setenv("INTERNAL_SERVICE_TOKEN", "expected-token")
-
-	req := httptest.NewRequest(http.MethodPost, "/feed/follow/seller-1", nil)
-	req.Header.Set("X-Internal-Service-Token", "expected-token")
-	req.Header.Set("X-User-Id", "user-123")
-	res := httptest.NewRecorder()
-
-	userID, ok := requireGatewayUser(res, req)
-
-	if !ok {
-		t.Fatal("expected request to be accepted")
-	}
-	if userID != "user-123" {
-		t.Fatalf("userID = %q, want user-123", userID)
+		{"", "", 1, 20},
+		{"3", "50", 3, 50},
+		{"0", "101", 1, 20},
+		{"abc", "-1", 1, 20},
+		{"99999999999999999999", "1", 1, 1},
+	} {
+		page, limit := pagination(test.page, test.limit)
+		if page != test.wantPage || limit != test.wantLimit {
+			t.Errorf("pagination(%q, %q) = %d, %d", test.page, test.limit, page, limit)
+		}
 	}
 }
