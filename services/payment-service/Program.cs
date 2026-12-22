@@ -1,79 +1,56 @@
-using Microsoft.EntityFrameworkCore;
-using PaymentService.Data;
-using PaymentService.Services;
+using Microsoft.AspNetCore.Diagnostics;
+using Npgsql;
 using PaymentService;
-using Serilog;
 using Stripe;
-using OpenTelemetry.Trace;
-
-if (args.Contains("--health"))
-{
-    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-    try
-    {
-        var response = await client.GetAsync($"http://127.0.0.1:{GetHealthPort()}/health");
-        return response.IsSuccessStatusCode ? 0 : 1;
-    }
-    catch
-    {
-        return 1;
-    }
-}
 
 var builder = WebApplication.CreateBuilder(args);
-var runtimeConfig = PaymentRuntimeConfigLoader.FromConfiguration(builder.Configuration);
+var settings = Settings.From(builder.Configuration);
 
-Log.Logger = new LoggerConfiguration()
-    .WriteTo.Console()
-    .Enrich.FromLogContext()
-    .CreateLogger();
-builder.Host.UseSerilog();
+builder.WebHost.UseUrls($"http://+:{builder.Configuration["PORT"] ?? "4006"}");
+builder.WebHost.ConfigureKestrel(kestrel =>
+{
+    kestrel.AddServerHeader = false;
+    kestrel.Limits.MaxRequestBodySize = 16 * 1024;
+});
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning).AddFilter("System.Net.Http", LogLevel.Warning);
+builder.Services.ConfigureHttpJsonOptions(json =>
+    json.SerializerOptions.PropertyNamingPolicy = Json.Options.PropertyNamingPolicy);
 
-StripeConfiguration.ApiKey = runtimeConfig.StripeSecretKey;
-
-builder.Services.AddDbContext<PaymentDbContext>(opt => opt.UseNpgsql(runtimeConfig.DatabaseUrl));
-
-builder.Services.AddScoped<IStripeService, StripeService>();
-builder.Services.AddSingleton<IKafkaProducer, KafkaProducer>();
-
-builder.Services.AddOpenTelemetry()
-    .WithTracing(t => t.AddAspNetCoreInstrumentation());
-
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSingleton(settings);
+builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(
+    // The image has no Kerberos libraries, and nothing here uses them.
+    new NpgsqlConnectionStringBuilder(settings.Database) { GssEncryptionMode = GssEncryptionMode.Disable }));
+builder.Services.AddSingleton<Transactions>();
+builder.Services.AddSingleton<IEvents, KafkaEvents>();
+builder.Services.AddHttpClient<Listings>(http =>
+{
+    http.BaseAddress = settings.ListingService;
+    http.Timeout = TimeSpan.FromSeconds(5);
+    http.DefaultRequestHeaders.Add("X-Internal-Service-Token", settings.InternalToken);
+});
+if (settings.Stripe is { } stripe)
+{
+    builder.Services.AddHttpClient("stripe", http => http.Timeout = TimeSpan.FromSeconds(20));
+    builder.Services.AddTransient<IStripeClient>(services => new StripeClient(
+        stripe.SecretKey,
+        httpClient: new SystemNetHttpClient(
+            services.GetRequiredService<IHttpClientFactory>().CreateClient("stripe"))));
+    builder.Services.AddTransient<Payments>();
+}
 
 var app = builder.Build();
 
-using (var scope = app.Services.CreateScope())
+app.UseExceptionHandler(errors => errors.Run(context =>
 {
-    var db = scope.ServiceProvider.GetRequiredService<PaymentDbContext>();
-    db.Database.Migrate();
-}
-
-app.UseSwagger();
-app.UseSwaggerUI();
-
-app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "payment-service" }));
-app.MapGet("/ready", () => Results.Ok(new { status = "ready" }));
-
-var payments = app.MapGroup("/payments");
-PaymentEndpoints.MapPaymentEndpoints(payments);
-
+    var status = context.Features.Get<IExceptionHandlerFeature>()?.Error is BadHttpRequestException bad
+        ? bad.StatusCode
+        : 500;
+    return Endpoints.Problem(
+        status,
+        status == 500 ? "internal_server_error" : "bad_request",
+        status == 500 ? "Something went wrong" : "The request is malformed").ExecuteAsync(context);
+}));
+app.MapPayments(settings);
 app.Run();
 
-return 0;
-
-static string GetHealthPort()
-{
-    var port = Environment.GetEnvironmentVariable("PORT");
-    if (!string.IsNullOrWhiteSpace(port))
-    {
-        return port;
-    }
-
-    var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://0.0.0.0:4006";
-    var lastUrl = urls.Split(';', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? urls;
-    var lastColon = lastUrl.LastIndexOf(':');
-
-    return lastColon >= 0 ? lastUrl[(lastColon + 1)..].TrimEnd('/') : "4006";
-}
+public partial class Program;

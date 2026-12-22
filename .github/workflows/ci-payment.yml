@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'services/payment-service/**'
+      - 'infra/db/postgres/init.sql'
       - '.github/workflows/ci-payment.yml'
   pull_request:
     paths:
@@ -20,7 +21,6 @@ jobs:
         env:
           POSTGRES_USER: polymarket
           POSTGRES_PASSWORD: test
-          POSTGRES_DB: polymarket_payments_test
         ports: ['5432:5432']
         options: >-
           --health-cmd pg_isready
@@ -31,32 +31,34 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Restore
         run: |
           cd services/payment-service
-          dotnet restore
           dotnet restore tests/PaymentService.Tests/PaymentService.Tests.csproj
 
       - name: Format check
         run: |
           cd services/payment-service
-          dotnet format --verify-no-changes
+          dotnet format PaymentService.csproj --verify-no-changes
           dotnet format tests/PaymentService.Tests/PaymentService.Tests.csproj --verify-no-changes
+
+      - name: Known vulnerabilities
+        run: |
+          cd services/payment-service
+          dotnet list package --vulnerable --include-transitive | tee /tmp/audit
+          ! grep -q 'has the following vulnerable packages' /tmp/audit
 
       - name: Build
         run: |
           cd services/payment-service
-          dotnet build --no-restore -warnaserror
           dotnet build tests/PaymentService.Tests/PaymentService.Tests.csproj --no-restore -warnaserror
 
       - name: Test
         env:
-          ConnectionStrings__Postgres: "Host=localhost;Database=polymarket_payments_test;Username=polymarket;Password=test"
-          Stripe__SecretKey: "sk_test_placeholder"
-          Stripe__WebhookSecret: "whsec_placeholder"
-        run: cd services/payment-service && dotnet test tests/PaymentService.Tests/PaymentService.Tests.csproj --no-build --logger trx
+          TEST_POSTGRES: "Host=localhost;Username=polymarket;Password=test"
+        run: cd services/payment-service && dotnet test tests/PaymentService.Tests/PaymentService.Tests.csproj --no-build
 
   docker:
     name: Build Docker Image

@@ -60,8 +60,6 @@ SELECT 'CREATE DATABASE polymarket_payments'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'polymarket_payments')\gexec
 \c polymarket_payments;
 
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'payment_status') THEN
@@ -70,23 +68,32 @@ BEGIN
 END $$;
 
 CREATE TABLE IF NOT EXISTS transactions (
-    id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id         UUID         NOT NULL,
-    listing_id      VARCHAR(100) NOT NULL,        -- MongoDB ObjectId as string
-    amount_cents    INT          NOT NULL,
-    currency        VARCHAR(3)   NOT NULL DEFAULT 'RON',
-    status          payment_status NOT NULL DEFAULT 'pending',
-    stripe_pi_id    VARCHAR(255),                  -- Stripe PaymentIntent ID
-    stripe_charge_id VARCHAR(255),
-    metadata        JSONB,
-    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+    id                UUID PRIMARY KEY,
+    user_id           UUID           NOT NULL,      -- the buyer
+    seller_id         UUID           NOT NULL,
+    listing_id        VARCHAR(100)   NOT NULL,      -- MongoDB ObjectId as string
+    listing_title     VARCHAR(200)   NOT NULL,
+    amount_cents      BIGINT         NOT NULL CHECK (amount_cents > 0),
+    currency          VARCHAR(3)     NOT NULL,
+    status            payment_status NOT NULL DEFAULT 'pending',
+    stripe_pi_id      VARCHAR(255),                 -- Stripe PaymentIntent ID
+    created_at        TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMPTZ    NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_tx_user_id      ON transactions(user_id);
-CREATE INDEX IF NOT EXISTS idx_tx_listing_id   ON transactions(listing_id);
+-- Older installations. No payment could be stored there, so the table is empty.
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS seller_id UUID NOT NULL;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS listing_title VARCHAR(200) NOT NULL;
+ALTER TABLE transactions ALTER COLUMN amount_cents TYPE BIGINT;
+DROP INDEX IF EXISTS idx_tx_user_id;
+DROP INDEX IF EXISTS idx_tx_listing_id;
+DROP INDEX IF EXISTS idx_tx_status;
+
+CREATE INDEX IF NOT EXISTS idx_tx_buyer        ON transactions(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tx_seller       ON transactions(seller_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tx_stripe_pi_id ON transactions(stripe_pi_id);
-CREATE INDEX IF NOT EXISTS idx_tx_status       ON transactions(status);
+-- A listing can only be sold once.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_sold  ON transactions(listing_id) WHERE status = 'succeeded';
 
 -- Chat Service
 SELECT 'CREATE DATABASE polymarket_chat'

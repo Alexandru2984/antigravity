@@ -277,14 +277,13 @@ services:
     expose:
       - "4006"
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_URLS: http://+:4006
       DATABASE_URL: "Host=postgres;Database=polymarket_payments;Username=polymarket;Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
-      Stripe__SecretKey: "${STRIPE_SECRET_KEY}"
-      Stripe__WebhookSecret: "${STRIPE_WEBHOOK_SECRET}"
+      Stripe__SecretKey: "${STRIPE_SECRET_KEY:-}"
+      Stripe__WebhookSecret: "${STRIPE_WEBHOOK_SECRET:-}"
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
       Kafka__BootstrapServers: kafka:29092
-      OTEL__Endpoint: http://otel-collector:4317
+      LISTING_SERVICE_URL: http://listing-service:4002
+      FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
       PORT: 4006
     networks:
       - polymarket
@@ -294,7 +293,7 @@ services:
       kafka:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "dotnet", "PaymentService.dll", "--health"]
+      test: ["CMD-SHELL", "wget -qO- \"http://127.0.0.1:$${PORT:-4006}/health\" || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -539,8 +538,8 @@ services:
     expose:
       - "4014"
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
       PORT: 4014
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
       DATABASE_URL: "Host=postgres;Database=polymarket_config;Username=polymarket;Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
     networks:
       - polymarket
@@ -548,7 +547,7 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS \"http://127.0.0.1:$${PORT:-4014}/health\" || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- \"http://127.0.0.1:$${PORT:-4014}/health\" || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3

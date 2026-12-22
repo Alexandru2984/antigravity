@@ -402,12 +402,12 @@ services:
       - { name: Stripe__SecretKey, key: STRIPE_SECRET_KEY }
       - { name: Stripe__WebhookSecret, key: STRIPE_WEBHOOK_SECRET }
       - { name: INTERNAL_SERVICE_TOKEN, key: INTERNAL_SERVICE_TOKEN }
+      - { name: FRONTEND_URL, key: FRONTEND_URL }
     env:
-      - { name: ASPNETCORE_ENVIRONMENT, value: Development }
-      - { name: ASPNETCORE_URLS, value: "http://+:4006" }
       - { name: PORT, value: "4006" }
       - { name: DATABASE_URL, value: "Host=postgres;Database=polymarket_payments;Username=polymarket;Password=$(POSTGRES_PASSWORD)" }
       - { name: Kafka__BootstrapServers, value: "kafka:29092" }
+      - { name: LISTING_SERVICE_URL, value: "http://listing-service:4002" }
   profile-service:
     enabled: true
     image: docker.io/library/infra-profile-service:latest
@@ -527,8 +527,8 @@ services:
     memLimit: 256Mi
     envSecret:
       - { name: POSTGRES_PASSWORD, key: POSTGRES_PASSWORD }
+      - { name: INTERNAL_SERVICE_TOKEN, key: INTERNAL_SERVICE_TOKEN }
     env:
-      - { name: ASPNETCORE_ENVIRONMENT, value: Development }
       - { name: PORT, value: "4014" }
       - { name: DATABASE_URL, value: "Host=postgres;Database=polymarket_config;Username=polymarket;Password=$(POSTGRES_PASSWORD)" }
   admin-panel:

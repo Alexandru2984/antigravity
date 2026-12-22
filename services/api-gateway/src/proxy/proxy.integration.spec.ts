@@ -9,6 +9,7 @@ import { generateKeyPairSync } from 'crypto';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { AuthGuard } from '../auth/auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { ProxyController, SERVICE_MAP } from './proxy.controller';
 
 const USER_ID = '33333333-3333-4333-8333-333333333333';
@@ -78,7 +79,10 @@ describe('ProxyController against a live upstream', () => {
         }),
       ],
       controllers: [ProxyController],
-      providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
+      providers: [
+        { provide: APP_GUARD, useClass: AuthGuard },
+        { provide: APP_GUARD, useClass: RolesGuard },
+      ],
     }).compile();
     app = moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter(),
@@ -235,5 +239,44 @@ describe('ProxyController against a live upstream', () => {
   it('serves several public profiles at once', async () => {
     await send('/api/v1/profiles?ids=a,b');
     expect(seen[0].url).toBe('/profiles?ids=a,b');
+  });
+
+  it('opens flags to everybody but lets only admins change them', async () => {
+    expect((await send('/api/v1/flags')).status).toBe(201);
+    expect(seen[0].url).toBe('/config/flags');
+
+    const put = (headers: Record<string, string>, name = 'announcement') =>
+      send(
+        `/api/v1/flags/${name}`,
+        {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json', ...headers },
+        },
+        '{"enabled":true}',
+      );
+    expect((await put({})).status).toBe(401);
+    expect((await put(bearer())).status).toBe(403);
+    expect((await put(bearer({ roles: ['admin'] }))).status).toBe(201);
+    expect(seen[1]).toMatchObject({
+      method: 'PUT',
+      url: '/config/flags/announcement',
+    });
+    expect(seen[1].headers['x-user-roles']).toBe('admin');
+    expect(seen[1].headers['x-internal-service-token']).toBe(
+      'internal-test-token',
+    );
+    const escape = await put(bearer({ roles: ['admin'] }), '..%2F..%2Fx');
+    expect(escape.status).toBe(400);
+    expect(seen).toHaveLength(2);
+  });
+
+  it('tells anonymous visitors whether payments work, and nothing else', async () => {
+    expect((await send('/api/v1/payments/config')).status).toBe(201);
+    expect((await send('/api/v1/payments')).status).toBe(401);
+    await send('/api/v1/payments?page=2', { headers: bearer() });
+    expect(seen.map((request) => request.url)).toEqual([
+      '/payments/config',
+      '/payments?page=2',
+    ]);
   });
 });

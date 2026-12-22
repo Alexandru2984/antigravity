@@ -36,6 +36,7 @@ const INTERNAL_TOKEN_SERVICES = new Set([
   'notifications',
   'ml',
   'analytics',
+  'config',
 ]);
 
 // ── Service route map ──────────────────────────────────────────
@@ -222,6 +223,17 @@ export class ProxyController {
     return this.proxyRequest(req, res, 'payments', 'payments/webhook');
   }
 
+  @Public()
+  @Get('payments/config')
+  proxyPaymentsConfig(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(req, res, 'payments', 'payments/config');
+  }
+
+  @Get('payments')
+  proxyPaymentsList(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(req, res, 'payments', 'payments');
+  }
+
   @All('payments/*')
   proxyPayments(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
     return this.proxyRequest(
@@ -382,6 +394,20 @@ export class ProxyController {
       'analytics',
       'analytics/' + wildcardPath(req),
     );
+  }
+
+  // ── Feature flags (public read, admin write) ─────────────────
+  @Public()
+  @Get('flags')
+  proxyFlags(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(req, res, 'config', 'config/flags');
+  }
+
+  @Roles('admin')
+  @Put('flags/:name')
+  proxyFlagUpdate(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    const { name } = req.params as { name: string };
+    return this.proxyRequest(req, res, 'config', 'config/flags/' + name);
   }
 
   // ── Core proxy logic ─────────────────────────────────────────
