@@ -5,20 +5,20 @@ fib:
     mov rbp, rsp
     mov rcx, rdi
     mov rax, 0
-    mov rbx, 1
+    mov rsi, 1
     cmp rcx, 0
     je .done
     cmp rcx, 1
     je .one
 .loop:
     mov rdx, rax
-    add rdx, rbx
-    mov rax, rbx
-    mov rbx, rdx
+    add rdx, rsi
+    mov rax, rsi
+    mov rsi, rdx
     dec rcx
     cmp rcx, 1
     jg .loop
-    mov rax, rbx
+    mov rax, rsi
     jmp .done
 .one:
     mov rax, 1

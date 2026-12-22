@@ -5,16 +5,16 @@
   (:gen-class))
 
 (def category-rules
-  {"electronics" {:tags ["warranty" "condition" "model"]
+  {"electronice" {:tags ["warranty" "condition" "model"]
                   :priority "high"
                   :requires ["serial_number" "condition"]}
-   "vehicles" {:tags ["vin" "mileage" "inspection"]
+   "auto" {:tags ["vin" "mileage" "inspection"]
                :priority "high"
                :requires ["mileage" "year"]}
-   "real-estate" {:tags ["surface" "rooms" "utilities"]
+   "imobiliare" {:tags ["surface" "rooms" "utilities"]
                   :priority "high"
                   :requires ["surface_m2" "rooms"]}
-   "jobs" {:tags ["salary" "contract" "remote"]
+   "locuri-munca" {:tags ["salary" "contract" "remote"]
            :priority "normal"
            :requires ["salary_range" "contract_type"]}
    "general" {:tags ["local" "verified"]

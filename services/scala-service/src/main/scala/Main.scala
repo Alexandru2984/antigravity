@@ -1,11 +1,11 @@
-import akka.actor.ActorSystem
-import akka.http.scaladsl.Http
-import akka.http.scaladsl.model._
-import akka.http.scaladsl.server.Directives._
-import akka.http.scaladsl.server.Route
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.http.scaladsl.Http
+import org.apache.pekko.http.scaladsl.model._
+import org.apache.pekko.http.scaladsl.server.Directives._
+import org.apache.pekko.http.scaladsl.server.Route
 
 object ScalaService {
-  val StatusJson = "{\"status\":\"ok\", \"service\":\"scala-akka-http\"}"
+  val StatusJson = "{\"status\":\"ok\", \"service\":\"scala-pekko-http\"}"
 
   def route: Route =
     concat(

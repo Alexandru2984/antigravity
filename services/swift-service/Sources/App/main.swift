@@ -43,6 +43,11 @@ while true {
         continue
     }
 
+    // One client at a time: a silent one must not keep the others waiting.
+    var timeout = timeval(tv_sec: 2, tv_usec: 0)
+    let timeoutSize = socklen_t(MemoryLayout<timeval>.size)
+    setsockopt(clientSocket, SOL_SOCKET, SO_RCVTIMEO, &timeout, timeoutSize)
+    setsockopt(clientSocket, SOL_SOCKET, SO_SNDTIMEO, &timeout, timeoutSize)
     handle(clientSocket)
     close(clientSocket)
 }

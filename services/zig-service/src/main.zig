@@ -11,6 +11,10 @@ pub fn main() !void {
     while (true) {
         var connection = try server.accept();
         defer connection.stream.close();
+        // One client at a time: a silent one must not keep the others waiting.
+        const timeout = std.mem.toBytes(std.posix.timeval{ .sec = 2, .usec = 0 });
+        std.posix.setsockopt(connection.stream.handle, std.posix.SOL.SOCKET, std.posix.SO.RCVTIMEO, &timeout) catch {};
+        std.posix.setsockopt(connection.stream.handle, std.posix.SOL.SOCKET, std.posix.SO.SNDTIMEO, &timeout) catch {};
         handleConnection(connection.stream) catch |err| {
             std.debug.print("zig-service request failed: {}\n", .{err});
         };
@@ -19,10 +23,9 @@ pub fn main() !void {
 
 fn handleConnection(stream: std.net.Stream) !void {
     var buffer: [max_request_bytes]u8 = undefined;
-    const bytes_read = try stream.read(&buffer);
-    if (bytes_read == 0) return;
+    const request = try readRequest(stream, &buffer);
+    if (request.len == 0) return;
 
-    const request = buffer[0..bytes_read];
     const header_end = std.mem.indexOf(u8, request, "\r\n\r\n") orelse {
         try sendJson(stream, 400, "{\"error\":\"malformed request\"}");
         return;
@@ -60,6 +63,29 @@ fn handleConnection(stream: std.net.Stream) !void {
     );
 
     try sendJson(stream, 200, json);
+}
+
+/// Reads until the announced body is complete: it often arrives after the headers.
+fn readRequest(stream: std.net.Stream, buffer: []u8) ![]const u8 {
+    var total: usize = 0;
+    while (total < buffer.len) {
+        const count = try stream.read(buffer[total..]);
+        if (count == 0) break;
+        total += count;
+        const header_end = std.mem.indexOf(u8, buffer[0..total], "\r\n\r\n") orelse continue;
+        if (total - (header_end + 4) >= contentLength(buffer[0..header_end])) break;
+    }
+    return buffer[0..total];
+}
+
+fn contentLength(headers: []const u8) usize {
+    var lines = std.mem.splitSequence(u8, headers, "\r\n");
+    while (lines.next()) |line| {
+        const colon = std.mem.indexOfScalar(u8, line, ':') orelse continue;
+        if (!std.ascii.eqlIgnoreCase(line[0..colon], "content-length")) continue;
+        return std.fmt.parseInt(usize, std.mem.trim(u8, line[colon + 1 ..], " "), 10) catch 0;
+    }
+    return 0;
 }
 
 fn sendJson(stream: std.net.Stream, status_code: u16, body: []const u8) !void {

@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 extern long fib(long n);
@@ -19,7 +20,7 @@ static void send_json(int socket_fd, int status, const char *reason, const char 
         body);
 
     if (written > 0) {
-        send(socket_fd, response, (size_t)written, 0);
+        send(socket_fd, response, (size_t)written, MSG_NOSIGNAL);
     }
 }
 
@@ -107,6 +108,11 @@ int main() {
         if (client_fd < 0) {
             continue;
         }
+
+        // One client at a time: a silent one must not keep the others waiting.
+        struct timeval timeout = {.tv_sec = 2, .tv_usec = 0};
+        setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+        setsockopt(client_fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 
         char buffer[2048] = {0};
         ssize_t bytes_read = recv(client_fd, buffer, sizeof(buffer) - 1, 0);

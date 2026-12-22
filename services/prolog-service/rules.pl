@@ -1,13 +1,13 @@
 :- module(rules, [fraud_report/6]).
 
-risk_rule(price_too_low_for_electronics, Listing, 45, "electronics under reference floor") :-
+risk_rule(price_too_low_for_property, Listing, 45, "property under reference floor") :-
     _{price: Price, category: Category} :< Listing,
-    Category == "electronics",
-    Price < 100.
+    Category == "imobiliare",
+    Price < 50.
 
-risk_rule(price_too_high_for_general, Listing, 25, "general listing over reference ceiling") :-
+risk_rule(price_too_high_for_clothes, Listing, 25, "clothes over reference ceiling") :-
     _{price: Price, category: Category} :< Listing,
-    Category == "general",
+    Category == "moda",
     Price > 10000.
 
 risk_rule(suspicious_title, Listing, 20, Keyword) :-
@@ -26,9 +26,10 @@ risk_rule(default_seller_identity, Listing, 15, "default seller uuid") :-
     sub_string(SellerId, _, _, _, "00000000-0000-0000").
 
 suspicious_keyword("urgent").
-suspicious_keyword("wire transfer").
-suspicious_keyword("no warranty").
-suspicious_keyword("too cheap").
+suspicious_keyword("avans").
+suspicious_keyword("western union").
+suspicious_keyword("transfer bancar").
+suspicious_keyword("doar azi").
 
 fraud_report(Title, Category, Price, SellerId, Location, Report) :-
     Listing = _{

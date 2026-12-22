@@ -1,7 +1,7 @@
 FROM alpine:3.22 AS builder
 RUN apk add --no-cache git build-base clang llvm-dev bash
 WORKDIR /opt
-RUN git clone https://github.com/odin-lang/Odin
+RUN git clone --depth 1 --branch dev-2026-12 https://github.com/odin-lang/Odin
 WORKDIR /opt/Odin
 RUN ./build_odin.sh release
 WORKDIR /app

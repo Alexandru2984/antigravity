@@ -103,7 +103,7 @@ local function build_ui_rules(body)
     if image_count > 0 then
         components[#components + 1] = "image_gallery"
     end
-    if category == "electronics" or category == "vehicles" then
+    if category == "electronice" or category == "auto" then
         components[#components + 1] = "specs_panel"
     end
 
@@ -140,7 +140,7 @@ local function read_request(client)
     end
 
     local body = ""
-    if content_length > 0 then
+    if content_length > 0 and content_length <= 65536 then
         body = client:receive(content_length) or ""
     end
     return method, path, body
@@ -160,7 +160,7 @@ end
 
 while true do
     local client = server:accept()
-    client:settimeout(5)
+    client:settimeout(2)
     local method, path, body = read_request(client)
 
     if method == "GET" and path == "/" then

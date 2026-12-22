@@ -125,17 +125,17 @@ class ListingSignal(BaseModel):
 
 
 CATALOG: dict[str, list[dict[str, float | str]]] = {
-    "electronics": [
+    "electronice": [
         {"item": "USB-C docking station", "score": 0.92},
         {"item": "Protective laptop sleeve", "score": 0.87},
         {"item": "Wireless ergonomic mouse", "score": 0.81},
     ],
-    "vehicles": [
+    "auto": [
         {"item": "Extended warranty inspection", "score": 0.89},
         {"item": "Winter tire package", "score": 0.84},
         {"item": "Dash camera kit", "score": 0.78},
     ],
-    "real_estate": [
+    "imobiliare": [
         {"item": "Virtual tour package", "score": 0.9},
         {"item": "Energy certificate assistance", "score": 0.83},
         {"item": "Moving services quote", "score": 0.77},

@@ -1,4 +1,4 @@
-FROM alpine:3.18
+FROM alpine:3.22
 RUN apk add --no-cache lua5.3 lua-socket
 WORKDIR /app
 RUN addgroup -S polymarket && adduser -S app -G polymarket

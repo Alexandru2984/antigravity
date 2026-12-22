@@ -1,8 +1,10 @@
+#define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #define MAX_REQUEST_BYTES 16384
@@ -128,13 +130,34 @@ static void send_json(int socket_fd, int status, const char *reason, const char 
         body);
 
     if (written > 0) {
-        send(socket_fd, response, (size_t)written, 0);
+        send(socket_fd, response, (size_t)written, MSG_NOSIGNAL);
     }
+}
+
+// Reads until the announced body is complete: it often arrives after the headers.
+static ssize_t read_request(int socket_fd, char *request) {
+    size_t total = 0;
+    while (total < MAX_REQUEST_BYTES) {
+        ssize_t count = recv(socket_fd, request + total, MAX_REQUEST_BYTES - total, 0);
+        if (count <= 0) {
+            return -1;
+        }
+        total += (size_t)count;
+        const char *header_end = strstr(request, "\r\n\r\n");
+        if (header_end != NULL) {
+            const char *length = strcasestr(request, "\r\ncontent-length:");
+            size_t body = length != NULL && length < header_end ? strtoul(length + 17, NULL, 10) : 0;
+            if (total - (size_t)(header_end + 4 - request) >= body) {
+                break;
+            }
+        }
+    }
+    return (ssize_t)total;
 }
 
 static void handle_request(int socket_fd, const char *program) {
     unsigned char request[MAX_REQUEST_BYTES + 1] = {0};
-    ssize_t bytes_read = recv(socket_fd, request, MAX_REQUEST_BYTES, 0);
+    ssize_t bytes_read = read_request(socket_fd, (char *)request);
     if (bytes_read <= 0) {
         return;
     }
@@ -238,6 +261,11 @@ int main(int argc, char **argv) {
         if (client_fd < 0) {
             continue;
         }
+
+        // One client at a time: a silent one must not keep the others waiting.
+        struct timeval timeout = {.tv_sec = 2, .tv_usec = 0};
+        setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+        setsockopt(client_fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 
         handle_request(client_fd, program);
         close(client_fd);
