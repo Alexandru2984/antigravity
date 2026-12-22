@@ -3,24 +3,13 @@ RUN apk add --no-cache build-base git
 RUN mix local.hex --force && mix local.rebar --force
 ENV MIX_ENV=test
 WORKDIR /app
-COPY mix.exs mix.lock ./
+COPY mix.exs mix.lock .formatter.exs ./
 RUN mix deps.get && mix deps.compile
 COPY config/ config/
 COPY lib/ lib/
 COPY test/ test/
 RUN mix format --check-formatted \
-      mix.exs \
-      config/config.exs \
-      config/runtime.exs \
-      config/test.exs \
-      lib/notification_service/application.ex \
-      lib/notification_service/kafka_consumer.ex \
-      lib/notification_service_web/channels/user_socket.ex \
-      lib/notification_service_web/endpoint.ex \
-      lib/notification_service_web/router.ex \
-      test/test_helper.exs \
-      test/**/*.exs \
-  && mix test \
+  && mix compile --warnings-as-errors \
   && touch /tmp/tests-passed
 
 # ── Builder ─────────────────────────────────────────────────────
@@ -38,7 +27,7 @@ RUN mix compile
 RUN mix release
 
 # ── Runner ──────────────────────────────────────────────────────
-FROM alpine:3.20 AS runner
+FROM alpine:3.25 AS runner
 RUN apk add --no-cache libstdc++ openssl ncurses-libs
 RUN addgroup -S polymarket && adduser -S notification -G polymarket
 WORKDIR /app

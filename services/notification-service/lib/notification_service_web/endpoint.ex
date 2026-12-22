@@ -1,23 +1,20 @@
 defmodule NotificationServiceWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :notification_service
 
+  # The access token travels in a WebSocket subprotocol header (auth_token), not
+  # in the URL, where proxies would log it.
   socket("/socket", NotificationServiceWeb.UserSocket,
-    websocket: [timeout: 45_000],
-    longpoll: false
+    websocket: [timeout: 45_000, max_frame_size: 8_192],
+    longpoll: false,
+    auth_token: true
   )
 
   plug(Plug.RequestId)
-  plug(Plug.Telemetry, event_prefix: [:phoenix, :endpoint])
-
-  plug(Corsica,
-    origins: [System.get_env("FRONTEND_URL", "http://localhost:3000")],
-    allow_headers: ["authorization", "content-type", "x-request-id"],
-    allow_methods: ["GET", "POST", "OPTIONS"]
-  )
 
   plug(Plug.Parsers,
-    parsers: [:urlencoded, :json],
+    parsers: [:json],
     pass: ["*/*"],
+    length: 64_000,
     json_decoder: Phoenix.json_library()
   )
 

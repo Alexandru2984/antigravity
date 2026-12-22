@@ -30,7 +30,7 @@ COPY --from=test /tmp/tests-passed /tmp/tests-passed
 RUN mix compile
 RUN mix release
 
-FROM alpine:3.20
+FROM alpine:3.25
 RUN apk add --no-cache libstdc++ ncurses-libs
 WORKDIR /app
 RUN addgroup -S polymarket && adduser -S app -G polymarket

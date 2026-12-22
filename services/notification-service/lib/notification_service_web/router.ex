@@ -5,18 +5,22 @@ defmodule NotificationServiceWeb.Router do
     plug(:accepts, ["json"])
   end
 
+  pipeline :user do
+    plug(NotificationServiceWeb.RequireUser)
+  end
+
   scope "/", NotificationServiceWeb do
     pipe_through(:api)
 
-    get("/health", HealthController, :index)
-    get("/ready", HealthController, :index)
+    get("/health", HealthController, :live)
+    get("/health/ready", HealthController, :ready)
   end
-end
 
-defmodule NotificationServiceWeb.HealthController do
-  use Phoenix.Controller, formats: [:json]
+  scope "/notifications", NotificationServiceWeb do
+    pipe_through([:api, :user])
 
-  def index(conn, _params) do
-    json(conn, %{status: "ok", service: "notification-service"})
+    get("/", NotificationController, :index)
+    delete("/", NotificationController, :clear)
+    post("/read", NotificationController, :read)
   end
 end
