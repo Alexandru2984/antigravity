@@ -10,6 +10,8 @@ defmodule AuthService.MixProject do
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
+      # test/support is analysed too and uses ExUnit.
+      dialyzer: [plt_add_apps: [:ex_unit]],
       releases: [
         auth_service: [
           include_executables_for: [:unix],
