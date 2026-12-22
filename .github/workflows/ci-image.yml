@@ -21,7 +21,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build g++ pkg-config \
             libssl-dev libjsoncpp-dev uuid-dev zlib1g-dev libc-ares-dev \
-            libvips-dev libcurl4-openssl-dev clang-tidy
+            libvips-dev libheif-plugin-aomenc libcurl4-openssl-dev clang-tidy
 
       - name: Cache Drogon v1.9.6
         id: cache-drogon
