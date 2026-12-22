@@ -1,0 +1,36 @@
+<h1>Payments, <%= @month.strftime('%B %Y') %></h1>
+
+<%= form_with url: payments_path, method: :get do |form| %>
+  <%= form.label :month, 'Month' %>
+  <%= form.month_field :month, value: @month.strftime('%Y-%m') %>
+  <%= form.label :status, 'Status' %>
+  <%= form.select :status, Payment::STATUSES, { include_blank: 'all', selected: @status } %>
+  <%= form.submit 'Show', name: nil %>
+  <%= link_to 'Download CSV', payments_path(format: :csv, month: @month.strftime('%Y-%m'), status: @status) %>
+<% end %>
+
+<% @totals.each do |currency, count, sum| %>
+  <p><strong><%= number_to_currency(sum / 100.0, unit: currency, format: '%n %u') %></strong> from <%= count %> completed payments</p>
+<% end %>
+
+<div class="scroll">
+  <table>
+    <thead>
+      <tr><th>Date</th><th>Listing</th><th class="number">Amount</th><th>Status</th><th>Buyer</th><th>Seller</th><th>Stripe</th></tr>
+    </thead>
+    <tbody>
+      <% @payments.each do |payment| %>
+        <tr>
+          <td><%= payment.created_at.in_time_zone.strftime('%d.%m.%Y %H:%M') %></td>
+          <td class="text"><%= payment.listing_title %></td>
+          <td class="number"><%= number_to_currency(payment.amount_cents / 100.0, unit: payment.currency, format: '%n %u') %></td>
+          <td><%= payment.status %></td>
+          <td><%= link_to 'profile', profiles_path(q: payment.user_id) %></td>
+          <td><%= link_to 'profile', profiles_path(q: payment.seller_id) %></td>
+          <td><code><%= payment.stripe_pi_id %></code></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>
+<% if @payments.empty? %><p>No payments.</p><% end %>

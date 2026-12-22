@@ -1,16 +1,22 @@
+<%
+  # The panel reads other services' databases on the same server and has none itself.
+  server = ENV.fetch("DATABASE_SERVER_URL", "postgresql://localhost").chomp("/")
+  databases = { primary: "payments", profiles: "profiles" }
+%>
 default: &default
   adapter: postgresql
   encoding: unicode
   pool: <%= ENV.fetch("RAILS_MAX_THREADS", 5) %>
-  url: <%= ENV["DATABASE_URL"] %>
+  database_tasks: false
+  variables:
+    default_transaction_read_only: <%= Rails.env.test? ? "off" : "on" %>
+    statement_timeout: 10000
 
-development:
-  <<: *default
-  database: polymarket_admin_development
-
-test:
-  <<: *default
-  database: polymarket_admin_test
-
-production:
-  <<: *default
+<% %w[development test production].each do |environment| %>
+<%= environment %>:
+<% databases.each do |name, database| %>
+  <%= name %>:
+    <<: *default
+    url: <%= "#{server}/polymarket_#{database}#{'_test' if environment == 'test'}" %>
+<% end %>
+<% end %>

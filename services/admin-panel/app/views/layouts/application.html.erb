@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PolyMarket back office</title>
+    <style>
+      :root { color-scheme: light dark; font: 15px/1.5 system-ui, sans-serif; }
+      body { margin: 0 auto; max-width: 75rem; padding: 1rem; }
+      nav, form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-bottom: 1rem; }
+      .scroll { overflow-x: auto; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { border-bottom: 1px solid #8884; padding: .5rem; text-align: left; white-space: nowrap; }
+      td.text { white-space: normal; min-width: 12rem; }
+      .number { text-align: right; font-variant-numeric: tabular-nums; }
+      code { font-size: .8rem; }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <strong>PolyMarket</strong>
+      <%= link_to 'Payments', payments_path %>
+      <%= link_to 'Profiles', profiles_path %>
+    </nav>
+    <%= yield %>
+    <nav>
+      <% if @page > 1 %><%= link_to 'Previous', url_for(request.query_parameters.merge(page: @page - 1)) %><% end %>
+      <% if @more %><%= link_to 'Next', url_for(request.query_parameters.merge(page: @page + 1)) %><% end %>
+    </nav>
+  </body>
+</html>

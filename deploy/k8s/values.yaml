@@ -540,11 +540,11 @@ services:
     envSecret:
       - { name: POSTGRES_PASSWORD, key: POSTGRES_PASSWORD }
       - { name: SECRET_KEY_BASE, key: ADMIN_SECRET_KEY_BASE }
+      - { name: ADMIN_PANEL_PASSWORD, key: ADMIN_PANEL_PASSWORD }
     env:
       - { name: RAILS_ENV, value: production }
       - { name: PORT, value: "4016" }
-      - { name: DATABASE_URL, value: "postgresql://polymarket:$(POSTGRES_PASSWORD)@postgres:5432/polymarket_admin" }
-      - { name: AUTH_SERVICE_URL, value: "http://auth-service:4001" }
+      - { name: DATABASE_SERVER_URL, value: "postgresql://polymarket:$(POSTGRES_PASSWORD)@postgres:5432" }
   frontend:
     enabled: true
     image: docker.io/library/infra-frontend:latest

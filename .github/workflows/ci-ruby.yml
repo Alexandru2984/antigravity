@@ -19,7 +19,6 @@ jobs:
         env:
           POSTGRES_USER: polymarket
           POSTGRES_PASSWORD: test
-          POSTGRES_DB: polymarket_admin_test
         ports: ['5432:5432']
         options: --health-cmd pg_isready --health-interval 10s
     steps:
@@ -31,13 +30,19 @@ jobs:
           working-directory: services/admin-panel
       - name: RuboCop
         run: cd services/admin-panel && bundle exec rubocop
+      - name: Known vulnerabilities
+        run: |
+          gem install bundler-audit
+          cd services/admin-panel && bundle-audit check --update
       - name: DB setup + RSpec
         env:
           RAILS_ENV: test
-          DATABASE_URL: postgresql://polymarket:test@localhost:5432/polymarket_admin_test
+          DATABASE_SERVER_URL: postgresql://polymarket:test@localhost:5432
+          PGPASSWORD: test
         run: |
           cd services/admin-panel
-          bundle exec rails db:prepare
+          createdb -h localhost -U polymarket polymarket_payments_test
+          createdb -h localhost -U polymarket polymarket_profiles_test
           bundle exec rspec
       - name: Build Docker
         if: github.ref == 'refs/heads/main'

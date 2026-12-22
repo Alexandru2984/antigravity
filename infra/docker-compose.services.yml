@@ -574,7 +574,7 @@ services:
 
   # ── Admin Panel (Ruby / Rails) ───────────────────────────────
   admin-panel:
-    <<: *app_security
+    <<: *readonly_app_security
     build:
       context: ../services/admin-panel
       dockerfile: Dockerfile
@@ -586,9 +586,9 @@ services:
     environment:
       RAILS_ENV: production
       PORT: 4016
-      DATABASE_URL: postgresql://polymarket:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/polymarket_admin
+      DATABASE_SERVER_URL: postgresql://polymarket:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432
       SECRET_KEY_BASE: ${ADMIN_SECRET_KEY_BASE:?ADMIN_SECRET_KEY_BASE is required}
-      AUTH_SERVICE_URL: http://auth-service:4001
+      ADMIN_PANEL_PASSWORD: ${ADMIN_PANEL_PASSWORD:?ADMIN_PANEL_PASSWORD is required}
     networks:
       - polymarket
     depends_on:
@@ -640,8 +640,8 @@ services:
     restart: unless-stopped
     mem_limit: 100m
     ports:
-      - "${NGINX_HTTP_PORT:-80}:80"
-      - "${NGINX_HTTPS_PORT:-443}:443"
+      - "${NGINX_BIND:-127.0.0.1}:${NGINX_HTTP_PORT:-80}:80"
+      - "${NGINX_BIND:-127.0.0.1}:${NGINX_HTTPS_PORT:-443}:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/ssl:/etc/nginx/ssl:ro

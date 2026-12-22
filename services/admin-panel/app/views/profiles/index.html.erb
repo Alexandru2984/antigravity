@@ -1,0 +1,25 @@
+<h1>Profiles</h1>
+
+<%= form_with url: profiles_path, method: :get do |form| %>
+  <%= form.label :q, 'Name, place or id' %>
+  <%= form.search_field :q, value: @query, maxlength: 100 %>
+  <%= form.submit 'Search', name: nil %>
+<% end %>
+
+<div class="scroll">
+  <table>
+    <thead><tr><th>Name</th><th>Place</th><th>Verified</th><th>Member since</th><th>Id</th></tr></thead>
+    <tbody>
+      <% @profiles.each do |profile| %>
+        <tr>
+          <td class="text"><%= profile.display_name || '(no name)' %></td>
+          <td><%= profile.location %></td>
+          <td><%= profile.is_verified ? 'yes' : 'no' %></td>
+          <td><%= profile.created_at.in_time_zone.strftime('%d.%m.%Y') %></td>
+          <td><code><%= profile.user_id %></code></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>
+<% if @profiles.empty? %><p>Nobody found.</p><% end %>

@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 Rails.application.routes.draw do
-  ActiveAdmin.routes(self)
+  root 'payments#index'
+  resources :payments, only: :index
+  resources :profiles, only: :index
 
   get '/health', to: 'health#show'
-  get '/ready', to: 'health#ready'
+  get '/health/ready', to: 'health#ready'
 end
