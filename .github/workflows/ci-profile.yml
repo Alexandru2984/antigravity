@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'services/profile-service/**'
+      - 'infra/db/postgres/init.sql'
       - '.github/workflows/ci-profile.yml'
   pull_request:
     paths:
@@ -37,7 +38,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
-          gradle-version: '8.8'
+          gradle-version: '8.14'
 
       - name: CORS wildcard guard
         run: "! grep -R \"anyHost()\" services/profile-service/src/main/kotlin"
@@ -77,15 +78,12 @@ jobs:
               raise SystemExit("\n".join(offenders))
           PY
 
-      - name: Build
-        run: cd services/profile-service && gradle assemble
-
-      - name: Test
+      - name: Build and test
         env:
           PROFILE_DATABASE_URL: jdbc:postgresql://localhost:5432/polymarket_profiles_test
           POSTGRES_USER: polymarket
           POSTGRES_PASSWORD: test
-        run: cd services/profile-service && gradle test
+        run: cd services/profile-service && gradle test assemble
 
   docker:
     name: Build Docker Image
@@ -101,7 +99,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
-          gradle-version: '8.8'
+          gradle-version: '8.14'
       - name: Build jar
         run: cd services/profile-service && gradle test buildFatJar
       - name: Build Docker

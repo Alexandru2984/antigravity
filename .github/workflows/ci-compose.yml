@@ -607,9 +607,9 @@ jobs:
           if 'healthcheck' not in profile_service:
               dependency_errors.append('profile-service must define a healthcheck')
           profile_healthcheck = ' '.join(profile_service.get('healthcheck', {}).get('test', []))
-          if 'app.jar' not in profile_healthcheck or '--health' not in profile_healthcheck:
+          if '/health' not in profile_healthcheck or '4007' not in profile_healthcheck:
               dependency_errors.append(
-                  'profile-service healthcheck must use app.jar --health'
+                  'profile-service healthcheck must use PORT 4007 /health'
               )
 
           feed_service = services.get('feed-service', {})

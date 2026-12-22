@@ -1,180 +1,103 @@
 package com.polymarket.profile
 
+import com.auth0.jwt.JWT
+import com.auth0.jwt.JWTVerifier
+import com.auth0.jwt.algorithms.Algorithm
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
-import io.ktor.http.*
-import io.ktor.serialization.kotlinx.json.*
-import io.ktor.server.application.*
-import io.ktor.server.auth.*
-import io.ktor.server.auth.jwt.*
-import io.ktor.server.engine.*
-import io.ktor.server.netty.*
-import io.ktor.server.plugins.contentnegotiation.*
-import io.ktor.server.plugins.cors.routing.*
-import io.ktor.server.plugins.statuspages.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
+import io.ktor.http.HttpStatusCode
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.application.log
+import io.ktor.server.auth.Authentication
+import io.ktor.server.auth.jwt.JWTPrincipal
+import io.ktor.server.auth.jwt.jwt
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.netty.Netty
+import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.request.ContentTransformationException
+import io.ktor.server.response.respond
 import kotlinx.serialization.json.Json
-import org.jetbrains.exposed.sql.*
-import org.jetbrains.exposed.sql.transactions.transaction
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.security.KeyFactory
 import java.security.interfaces.RSAPublicKey
+import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
-import kotlin.system.exitProcess
 
-data class DatabaseSettings(
-    val jdbcUrl: String,
-    val username: String,
-    val password: String,
-)
+fun main() {
+    val profiles = ProfileRepository(dataSource(System::getenv))
+    AccountEvents(required(System::getenv, "KAFKA_BROKERS"), profiles).start()
 
-fun configuredCorsOrigins(): List<URI> {
-    val configured = System.getenv("CORS_ORIGINS")
-        ?: System.getenv("FRONTEND_URL")
-        ?: "http://localhost:3000"
-
-    return configured
-        .split(",")
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .map { origin ->
-            val uri = URI(origin)
-            require(uri.scheme == "http" || uri.scheme == "https") {
-                "CORS origin must use http or https: $origin"
-            }
-            require(!uri.host.isNullOrBlank()) {
-                "CORS origin must include a host: $origin"
-            }
-            uri
-        }
-}
-
-fun main(args: Array<String>) {
-    if (args.contains("--health")) {
-        exitProcess(runHealthCheck())
-    }
-
+    val verifier = accessTokenVerifier(required(System::getenv, "JWT_PUBLIC_KEY"))
     embeddedServer(Netty, port = System.getenv("PORT")?.toInt() ?: 4007) {
-        install(ContentNegotiation) {
-            json(Json { ignoreUnknownKeys = true; prettyPrint = false })
-        }
-
-        install(CORS) {
-            configuredCorsOrigins().forEach { origin ->
-                val host = if (origin.port == -1) origin.host else "${origin.host}:${origin.port}"
-                allowHost(host, schemes = listOf(origin.scheme))
-            }
-            allowHeader(HttpHeaders.Authorization)
-            allowHeader(HttpHeaders.ContentType)
-            allowHeader("X-Request-ID")
-            allowMethod(HttpMethod.Options)
-            allowMethod(HttpMethod.Get)
-            allowMethod(HttpMethod.Put)
-            allowMethod(HttpMethod.Delete)
-        }
-
-        install(StatusPages) {
-            exception<Throwable> { call, cause ->
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    mapOf("error" to (cause.message ?: "Internal server error"))
-                )
-            }
-        }
-
-        // ── JWT Auth (RS256 public key verify only) ───────────────
-        install(Authentication) {
-            jwt("jwt") {
-                realm = "polymarket"
-                verifier(buildJwtVerifier())
-                validate { credential ->
-                    if (credential.payload.subject != null) JWTPrincipal(credential.payload) else null
-                }
-            }
-        }
-
-        // ── Database ───────────────────────────────────────────────
-        val databaseSettings = configuredDatabaseSettings()
-        val ds = HikariDataSource(HikariConfig().apply {
-            jdbcUrl  = databaseSettings.jdbcUrl
-            username = databaseSettings.username
-            password = databaseSettings.password
-            maximumPoolSize = 10
-            driverClassName = "org.postgresql.Driver"
-        })
-        Database.connect(ds)
-
-        transaction {
-            SchemaUtils.createMissingTablesAndColumns(Profiles)
-        }
-
-        // ── Routes ─────────────────────────────────────────────────
-        routing {
-            get("/health") {
-                call.respond(mapOf("status" to "ok", "service" to "profile-service"))
-            }
-
-            authenticate("jwt") {
-                route("/profiles") {
-                    get("/{userId}") { ProfileRoutes.getProfile(call) }
-                    put("/{userId}") { ProfileRoutes.updateProfile(call) }
-                    get("/{userId}/listings") { ProfileRoutes.getSellerListings(call) }
-                }
-                route("/me/profile") {
-                    get  { ProfileRoutes.getMyProfile(call) }
-                    put  { ProfileRoutes.updateMyProfile(call) }
-                }
-            }
-        }
+        profileModule(profiles, verifier)
     }.start(wait = true)
 }
 
-fun configuredDatabaseSettings(
-    env: (String) -> String? = System::getenv,
-): DatabaseSettings {
-    return DatabaseSettings(
-        jdbcUrl = env("PROFILE_DATABASE_URL")
-            ?: "jdbc:postgresql://localhost:5432/polymarket_profiles",
-        username = env("POSTGRES_USER") ?: "polymarket",
-        password = env("POSTGRES_PASSWORD")
-            ?: throw IllegalStateException("POSTGRES_PASSWORD env var required"),
-    )
-}
+fun Application.profileModule(profiles: ProfileRepository, verifier: JWTVerifier) {
+    install(ContentNegotiation) { json(Json { explicitNulls = true }) }
 
-fun runHealthCheck(): Int {
-    return try {
-        val port = System.getenv("PORT") ?: "4007"
-        val request = HttpRequest.newBuilder()
-            .uri(URI("http://127.0.0.1:$port/health"))
-            .GET()
-            .build()
-        val response = HttpClient.newHttpClient()
-            .send(request, HttpResponse.BodyHandlers.discarding())
-
-        if (response.statusCode() == 200) 0 else 1
-    } catch (_: Exception) {
-        1
+    install(StatusPages) {
+        exception<BadRequestException> { call, _ -> call.respond(badRequest, malformed) }
+        exception<ContentTransformationException> { call, _ -> call.respond(badRequest, malformed) }
+        exception<Throwable> { call, cause ->
+            call.application.log.error("Request failed", cause)
+            call.respond(
+                HttpStatusCode.InternalServerError,
+                ErrorBody("internal_server_error", "Something went wrong"),
+            )
+        }
+        status(HttpStatusCode.NotFound) { call, _ ->
+            call.respond(HttpStatusCode.NotFound, ErrorBody("not_found", "Not found"))
+        }
+        status(HttpStatusCode.UnsupportedMediaType) { call, status ->
+            call.respond(status, ErrorBody("unsupported_media_type", "Send JSON"))
+        }
     }
+
+    install(Authentication) {
+        jwt {
+            verifier(verifier)
+            validate { credential -> credential.subject?.toUuidOrNull()?.let { JWTPrincipal(credential.payload) } }
+            challenge { _, _ ->
+                call.respond(HttpStatusCode.Unauthorized, ErrorBody("unauthorized", "Authentication required"))
+            }
+        }
+    }
+
+    profileRoutes(profiles)
 }
 
-fun buildJwtVerifier(): com.auth0.jwt.interfaces.JWTVerifier {
-    val publicKeyPem = System.getenv("JWT_PUBLIC_KEY")
-        ?: throw IllegalStateException("JWT_PUBLIC_KEY env var required")
-    val stripped = publicKeyPem
-        .replace("-----BEGIN PUBLIC KEY-----", "")
-        .replace("-----END PUBLIC KEY-----", "")
-        .replace("\\n", "")
-        .replace("\n", "")
-        .trim()
-    val keyBytes    = Base64.getDecoder().decode(stripped)
-    val publicKey   = KeyFactory.getInstance("RSA")
-        .generatePublic(java.security.spec.X509EncodedKeySpec(keyBytes)) as RSAPublicKey
+private val badRequest = HttpStatusCode.BadRequest
+private val malformed = ErrorBody("bad_request", "The request body is malformed")
 
-    return com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(publicKey, null))
+fun required(env: (String) -> String?, name: String): String =
+    env(name)?.takeIf { it.isNotBlank() } ?: error("$name env var required")
+
+fun dataSource(env: (String) -> String?, schemaName: String? = null) = HikariDataSource(
+    HikariConfig().apply {
+        jdbcUrl = env("PROFILE_DATABASE_URL") ?: "jdbc:postgresql://localhost:5432/polymarket_profiles"
+        username = env("POSTGRES_USER") ?: "polymarket"
+        password = required(env, "POSTGRES_PASSWORD")
+        schema = schemaName
+        maximumPoolSize = 10
+        connectionTimeout = 5_000
+    },
+)
+
+/** Accepts the RS256 access tokens issued by auth-service, and only those. */
+fun accessTokenVerifier(publicKeyPem: String): JWTVerifier {
+    val key = publicKeyPem
+        .replace("\\n", "")
+        .replace(Regex("-----(BEGIN|END) PUBLIC KEY-----|\\s"), "")
+        .let(Base64.getDecoder()::decode)
+        .let { KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(it)) as RSAPublicKey }
+
+    return JWT.require(Algorithm.RSA256(key, null))
         .withIssuer("polymarket")
+        .withClaim("typ", "access")
+        .withClaimPresence("exp")
         .build()
 }

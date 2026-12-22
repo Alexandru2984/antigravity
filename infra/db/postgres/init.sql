@@ -34,22 +34,26 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'polymarket_profiles')
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 CREATE TABLE IF NOT EXISTS profiles (
-    user_id       UUID PRIMARY KEY,              -- FK to auth.users.id (cross-service)
-    username      VARCHAR(100) NOT NULL UNIQUE,
+    user_id       UUID PRIMARY KEY,              -- auth.users.id (cross-service)
     display_name  VARCHAR(255),
     bio           TEXT,
     avatar_url    VARCHAR(500),
     phone         VARCHAR(30),
     location      VARCHAR(255),
-    rating_avg    DECIMAL(3,2) DEFAULT 0.00,
-    rating_count  INT          DEFAULT 0,
-    listings_count INT         DEFAULT 0,
-    is_verified   BOOLEAN      DEFAULT false,
+    is_verified   BOOLEAN      NOT NULL DEFAULT false,
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_profiles_username ON profiles(username);
+-- Older installations have a mandatory username that nothing uses any more.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = current_schema()
+                 AND table_name = 'profiles' AND column_name = 'username') THEN
+        ALTER TABLE profiles ALTER COLUMN username DROP NOT NULL;
+    END IF;
+END $$;
 
 -- Payment Service
 SELECT 'CREATE DATABASE polymarket_payments'
