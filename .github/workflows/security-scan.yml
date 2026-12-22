@@ -249,7 +249,7 @@ jobs:
       # Node.js / frontend
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: npm audit (gateway)
         run: cd services/api-gateway && npm audit --audit-level=high
       - name: npm audit (frontend)
