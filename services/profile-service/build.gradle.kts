@@ -51,6 +51,11 @@ dependencies {
     implementation("org.apache.kafka:kafka-clients:4.4.0")
     implementation("ch.qos.logback:logback-classic:1.6.10")
 
+    constraints {
+        // CVE-2026-106451 in the version the Kafka client asks for.
+        implementation("at.yawk.lz4:lz4-java:1.15.0")
+    }
+
     testImplementation("io.ktor:ktor-server-test-host")
     testImplementation(kotlin("test"))
 }
