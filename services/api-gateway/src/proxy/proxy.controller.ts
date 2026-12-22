@@ -16,7 +16,11 @@ import { Public } from '../auth/auth.guard';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import * as http from 'http';
 import * as https from 'https';
-import { AUTH_RATE_LIMIT, UPLOAD_RATE_LIMIT } from '../rate-limit/rate-limit';
+import {
+  AUTH_RATE_LIMIT,
+  IMAGE_RATE_LIMIT,
+  UPLOAD_RATE_LIMIT,
+} from '../rate-limit/rate-limit';
 import { Roles } from '../auth/roles.guard';
 import {
   requestHeadersForUpstream,
@@ -189,6 +193,7 @@ export class ProxyController {
 
   // ── Images ───────────────────────────────────────────────────
   @Public()
+  @Throttle({ default: IMAGE_RATE_LIMIT })
   @Get('images/*')
   proxyImagesRead(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
     return this.proxyRequest(req, res, 'images', 'images/' + wildcardPath(req));

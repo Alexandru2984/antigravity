@@ -16,6 +16,12 @@ export const AUTH_RATE_LIMIT = {
   limit: 30,
 };
 
+/** A page of results shows dozens of pictures at once. */
+export const IMAGE_RATE_LIMIT = {
+  ttl: 60_000,
+  limit: 1500,
+};
+
 export const UPLOAD_RATE_LIMIT = {
   ttl: 60_000,
   limit: 20,
