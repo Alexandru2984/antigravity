@@ -105,8 +105,6 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379
       KAFKA_BROKERS: kafka:29092
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?JWT_PRIVATE_KEY is required}
-      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?JWT_PUBLIC_KEY is required}
-      FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE:?SECRET_KEY_BASE is required}
       MIX_ENV: prod
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
@@ -141,20 +139,15 @@ services:
       PORT: 4002
       MONGO_URI: mongodb://polymarket:${MONGO_PASSWORD:?MONGO_PASSWORD is required}@mongo:27017/polymarket?authSource=admin
       MONGO_DB: polymarket
-      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379
       KAFKA_BROKERS: kafka:29092
-      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?JWT_PUBLIC_KEY is required}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
       IMAGE_PUBLIC_PATH_PREFIX: ${IMAGE_PUBLIC_PATH_PREFIX:-/api/v1/images}
       RUST_LOG: info
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
     networks:
       - polymarket
     depends_on:
       mongo:
-        condition: service_healthy
-      redis:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -558,7 +551,6 @@ services:
     environment:
       PORT: 4035
       # Validates OpenAPI specs at deploy time
-      SPECS_DIR: /app/contracts
     volumes:
       - ../contracts:/app/contracts:ro
     networks:

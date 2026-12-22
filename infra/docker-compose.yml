@@ -109,8 +109,7 @@ services:
       retries: 5
 
   # ── Redis ───────────────────────────────────────────────────
-  # Used by: api-gateway (sessions), auth-service (refresh tokens),
-  #          notification-service (pub/sub + store), feed-service (cache)
+  # Used by: auth-service (sessions, lockout), notification-service, feed-service
   redis:
     <<: *stateful_security
     image: redis:7.2-alpine

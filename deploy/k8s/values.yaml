@@ -151,6 +151,7 @@ databases:
     pvcSize: 3Gi
     memLimit: 512Mi
     ports: [{ name: s3, port: 9000 }, { name: console, port: 9001 }]
+    securityContext: { fsGroup: 65532 }
     dataPort: 9000
     command: ["sh", "-c"]
     args: ["minio server /data --console-address ':9001'"]
@@ -279,8 +280,6 @@ services:
       - { name: POSTGRES_PASSWORD, key: POSTGRES_PASSWORD }
       - { name: REDIS_PASSWORD, key: REDIS_PASSWORD }
       - { name: JWT_PRIVATE_KEY, key: JWT_PRIVATE_KEY }
-      - { name: JWT_PUBLIC_KEY, key: JWT_PUBLIC_KEY }
-      - { name: FRONTEND_URL, key: FRONTEND_URL }
       - { name: SECRET_KEY_BASE, key: SECRET_KEY_BASE }
     env:
       - { name: PORT, value: "4001" }
@@ -296,8 +295,6 @@ services:
     memLimit: 320Mi
     envSecret:
       - { name: MONGO_PASSWORD, key: MONGO_PASSWORD }
-      - { name: REDIS_PASSWORD, key: REDIS_PASSWORD }
-      - { name: JWT_PUBLIC_KEY, key: JWT_PUBLIC_KEY }
       - { name: INTERNAL_SERVICE_TOKEN, key: INTERNAL_SERVICE_TOKEN }
       - { name: CORS_ORIGINS, key: CORS_ORIGINS }
       - { name: IMAGE_PUBLIC_PATH_PREFIX, key: IMAGE_PUBLIC_PATH_PREFIX }
@@ -305,7 +302,6 @@ services:
       - { name: PORT, value: "4002" }
       - { name: MONGO_URI, value: "mongodb://polymarket:$(MONGO_PASSWORD)@mongo:27017/polymarket?authSource=admin" }
       - { name: MONGO_DB, value: polymarket }
-      - { name: REDIS_URL, value: "redis://:$(REDIS_PASSWORD)@redis:6379" }
       - { name: KAFKA_BROKERS, value: "kafka:29092" }
       - { name: RUST_LOG, value: info }
   search-service:
