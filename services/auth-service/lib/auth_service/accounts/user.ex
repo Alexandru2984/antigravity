@@ -7,6 +7,7 @@ defmodule AuthService.Accounts.User do
   """
   use Ecto.Schema
   import Ecto.Changeset
+  import Ecto.Query, only: [from: 2]
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -58,6 +59,9 @@ defmodule AuthService.Accounts.User do
   def status_changeset(user, is_active) when is_boolean(is_active) do
     change(user, is_active: is_active)
   end
+
+  @doc "Everybody whose account has not been erased."
+  def existing, do: from(u in __MODULE__, where: not like(u.email, "deleted-%@deleted.invalid"))
 
   @doc "Erases personal data while keeping the id other services refer to."
   def erasure_changeset(user) do

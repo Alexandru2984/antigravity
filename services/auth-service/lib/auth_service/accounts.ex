@@ -154,10 +154,10 @@ defmodule AuthService.Accounts do
       case Map.get(params, "q") do
         term when is_binary(term) and term != "" ->
           pattern = "%" <> String.replace(term, ~r/([\\%_])/, "\\\\\\1") <> "%"
-          from(u in User, where: ilike(u.email, ^pattern))
+          from(u in User.existing(), where: ilike(u.email, ^pattern))
 
         _ ->
-          User
+          User.existing()
       end
 
     %{
@@ -179,7 +179,7 @@ defmodule AuthService.Accounts do
 
   def set_active(_admin, user_id, is_active) when is_boolean(is_active) do
     with {:ok, user_id} <- Ecto.UUID.cast(user_id),
-         %User{} = user <- Repo.get(User, user_id),
+         %User{} = user <- Repo.get(User.existing(), user_id),
          {:ok, user} <- user |> User.status_changeset(is_active) |> Repo.update() do
       unless is_active do
         Sessions.revoke_all(user.id)

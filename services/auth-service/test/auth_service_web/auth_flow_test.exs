@@ -269,6 +269,23 @@ defmodule AuthServiceWeb.AuthFlowTest do
       assert build_conn() |> get("/auth/admin/users") |> json_response(401)
     end
 
+    test "does not see or revive erased accounts", %{conn: conn} do
+      {admin_email, admin} = register(conn)
+      make_admin(admin_email)
+      token = json_response(admin, 201)["access_token"]
+      {_email, user} = register(build_conn())
+      %{"access_token" => user_token, "user" => %{"id" => id}} = json_response(user, 201)
+      user_token |> with_token() |> delete("/auth/me", %{"password" => @password})
+
+      %{"data" => users} = token |> with_token() |> get("/auth/admin/users") |> json_response(200)
+      refute Enum.any?(users, &(&1["id"] == id))
+
+      assert token
+             |> with_token()
+             |> put("/auth/admin/users/#{id}/status", %{"is_active" => true})
+             |> json_response(404)
+    end
+
     test "can find and suspend users, but not lock itself out", %{conn: conn} do
       {admin_email, admin} = register(conn)
       {user_email, user} = register(build_conn())
