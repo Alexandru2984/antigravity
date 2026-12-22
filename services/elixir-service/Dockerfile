@@ -1,4 +1,4 @@
-FROM elixir:1.15-alpine AS test
+FROM elixir:1.18-alpine AS test
 ENV MIX_ENV=test
 WORKDIR /app
 RUN mix local.hex --force && mix local.rebar --force
@@ -18,7 +18,7 @@ RUN mix format --check-formatted \
   && mix test \
   && touch /tmp/tests-passed
 
-FROM elixir:1.15-alpine AS builder
+FROM elixir:1.18-alpine AS builder
 ENV MIX_ENV=prod
 WORKDIR /app
 RUN mix local.hex --force && mix local.rebar --force

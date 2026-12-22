@@ -1,4 +1,4 @@
-FROM elixir:1.16-alpine AS test
+FROM elixir:1.18-alpine AS test
 RUN apk add --no-cache git build-base
 WORKDIR /app
 RUN mix local.hex --force && mix local.rebar --force
@@ -22,7 +22,7 @@ RUN mix format --check-formatted \
   && touch /tmp/tests-passed
 
 # ── Build stage ──────────────────────────────────────────────
-FROM elixir:1.16-alpine AS builder
+FROM elixir:1.18-alpine AS builder
 
 RUN apk add --no-cache git build-base
 
