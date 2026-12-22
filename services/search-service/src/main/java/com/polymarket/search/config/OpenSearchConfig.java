@@ -1,5 +1,7 @@
 package com.polymarket.search.config;
 
+import java.net.URI;
+
 import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLContext;
 
@@ -39,41 +41,38 @@ public class OpenSearchConfig {
 
     @Bean
     public OpenSearchClient openSearchClient() throws Exception {
-        var parsed    = java.net.URI.create(uri);
-        var host      = new HttpHost(parsed.getScheme(), parsed.getHost(), parsed.getPort());
-        var builder   = ApacheHttpClient5TransportBuilder
+        return connect(uri, username, password, trustAllSsl);
+    }
+
+    public static OpenSearchClient connect(String uri, String username, String password, boolean trustAllSsl)
+            throws Exception {
+        var parsed = URI.create(uri);
+        var host = new HttpHost(parsed.getScheme(), parsed.getHost(), parsed.getPort());
+        var connectionManager = trustAllSsl ? trustAllConnectionManager() : null;
+
+        var transport = ApacheHttpClient5TransportBuilder
                 .builder(host)
-                .setMapper(new JacksonJsonpMapper());
-
-        if (hasCredentials() || trustAllSsl) {
-            var credentialsProvider = new BasicCredentialsProvider();
-            if (hasCredentials()) {
-                credentialsProvider.setCredentials(
-                        new AuthScope(host),
-                        new UsernamePasswordCredentials(username, password.toCharArray())
-                );
-            }
-
-            var connectionManager = trustAllSsl ? trustAllConnectionManager() : null;
-            builder.setHttpClientConfigCallback(httpClientBuilder -> {
-                if (hasCredentials()) {
-                    httpClientBuilder.setDefaultCredentialsProvider(credentialsProvider);
-                }
-                if (connectionManager != null) {
-                    httpClientBuilder.setConnectionManager(connectionManager);
-                }
-                return httpClientBuilder;
-            });
-        }
-
-        return new OpenSearchClient(builder.build());
+                .setMapper(new JacksonJsonpMapper())
+                .setHttpClientConfigCallback(http -> {
+                    // HttpClient 5.6 unzips responses on its own and the transport
+                    // then unzips them again, which fails on every call.
+                    http.disableContentCompression();
+                    if (!username.isBlank() && !password.isBlank()) {
+                        var credentials = new BasicCredentialsProvider();
+                        credentials.setCredentials(new AuthScope(host),
+                                new UsernamePasswordCredentials(username, password.toCharArray()));
+                        http.setDefaultCredentialsProvider(credentials);
+                    }
+                    if (connectionManager != null) {
+                        http.setConnectionManager(connectionManager);
+                    }
+                    return http;
+                })
+                .build();
+        return new OpenSearchClient(transport);
     }
 
-    private boolean hasCredentials() {
-        return username != null && !username.isBlank() && password != null && !password.isBlank();
-    }
-
-    private PoolingAsyncClientConnectionManager trustAllConnectionManager() throws Exception {
+    private static PoolingAsyncClientConnectionManager trustAllConnectionManager() throws Exception {
         SSLContext sslContext = SSLContextBuilder
                 .create()
                 .loadTrustMaterial(null, (chains, authType) -> true)

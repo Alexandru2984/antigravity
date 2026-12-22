@@ -4,15 +4,20 @@ server:
 spring:
   application:
     name: search-service
-  security:
-    enabled: false   # Security handled by api-gateway
   kafka:
     bootstrap-servers: ${KAFKA_BROKERS:localhost:9092}
+    listener:
+      auto-startup: false   # IndexBootstrap starts the listeners once the index exists
     consumer:
       group-id: search-service-indexer
-      auto-offset-reset: latest
+      auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+listing-service:
+  url: ${LISTING_SERVICE_URL:http://localhost:4002}
+
+internal-service-token: ${INTERNAL_SERVICE_TOKEN}
 
 opensearch:
   uri: ${OPENSEARCH_URI:http://localhost:9200}
@@ -21,17 +26,6 @@ opensearch:
   ssl:
     trust-all: ${OPENSEARCH_SSL_TRUST_ALL:false}
 
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,prometheus
-  metrics:
-    export:
-      prometheus:
-        enabled: true
-
 logging:
   level:
     root: INFO
-    com.polymarket: DEBUG

@@ -14,6 +14,22 @@ jobs:
     name: Build & Test
     runs-on: ubuntu-latest
 
+    services:
+      opensearch:
+        image: opensearchproject/opensearch:2.13.0
+        env:
+          discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: 'true'
+          DISABLE_INSTALL_DEMO_CONFIG: 'true'
+          OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+        ports:
+          - 9200:9200
+        options: >-
+          --health-cmd "curl -fs http://localhost:9200/_cluster/health"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 24
+
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +59,9 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Build + unit test
+      - name: Unit and integration tests
+        env:
+          OPENSEARCH_TEST_URI: http://localhost:9200
         run: cd services/search-service && mvn test -Dspring.profiles.active=test
 
       - name: Package

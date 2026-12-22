@@ -1,0 +1,50 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "analysis": {
+      "filter": {
+        "romanian_stemmer": { "type": "stemmer", "language": "romanian" }
+      },
+      "analyzer": {
+        "listing_text": {
+          "tokenizer": "standard",
+          "filter": ["lowercase", "romanian_stemmer", "asciifolding"]
+        },
+        "listing_plain": {
+          "tokenizer": "standard",
+          "filter": ["lowercase", "asciifolding"]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": false,
+    "properties": {
+      "title": {
+        "type": "text",
+        "analyzer": "listing_text",
+        "fields": {
+          "plain": { "type": "text", "analyzer": "listing_plain" },
+          "suggest": { "type": "search_as_you_type", "analyzer": "listing_plain" }
+        }
+      },
+      "description": { "type": "text", "analyzer": "listing_text" },
+      "price": { "type": "long" },
+      "currency": { "type": "keyword" },
+      "condition": { "type": "keyword" },
+      "category": { "type": "keyword" },
+      "subcategory": { "type": "keyword" },
+      "status": { "type": "keyword" },
+      "location": {
+        "properties": {
+          "city": { "type": "keyword" },
+          "county": { "type": "keyword" }
+        }
+      },
+      "geo": { "type": "geo_point" },
+      "created_at": { "type": "date" },
+      "expires_at": { "type": "date" }
+    }
+  }
+}

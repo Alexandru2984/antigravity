@@ -1,76 +1,58 @@
 package com.polymarket.search.kafka;
 
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
-import com.polymarket.search.service.SearchService;
+import com.polymarket.search.index.ListingIndex;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
+import java.time.DateTimeException;
+import java.time.Instant;
 import java.util.Map;
 
+/** Keeps the index in step with listing-service. */
 @Component
 @RequiredArgsConstructor
-@Slf4j
 public class ListingIndexingConsumer {
 
-    static final String LISTINGS_CREATED_TOPIC = "polymarket.listings.created";
-    static final String LISTINGS_UPDATED_TOPIC = "polymarket.listings.updated";
-    static final String LISTINGS_DELETED_TOPIC = "polymarket.listings.deleted";
-    static final String LISTINGS_EXPIRED_TOPIC = "polymarket.listings.expired";
-    static final String LISTINGS_SOLD_TOPIC = "polymarket.listings.sold";
+    static final String CREATED = "polymarket.listings.created";
+    static final String UPDATED = "polymarket.listings.updated";
+    static final String DELETED = "polymarket.listings.deleted";
+    static final String SOLD = "polymarket.listings.sold";
 
-    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
+    private static final TypeReference<Map<String, Object>> JSON_OBJECT = new TypeReference<>() {};
 
-    private final SearchService searchService;
-    private final ObjectMapper  objectMapper;
+    private final ListingIndex index;
+    private final ObjectMapper objectMapper;
 
-    /**
-     * Indexes newly created or updated listings into OpenSearch.
-     */
-    @KafkaListener(topics = {LISTINGS_CREATED_TOPIC, LISTINGS_UPDATED_TOPIC}, groupId = "search-service-indexer")
-    public void onListingCreated(ConsumerRecord<String, String> record) {
-        try {
-            Map<String, Object> payload = objectMapper.readValue(record.value(), MAP_TYPE);
-            String id = listingId(payload);
-            if (id == null) {
-                log.warn("[Kafka→OS] Ignoring listing event without id: topic={}", record.topic());
-                return;
-            }
-            searchService.indexListing(id, payload);
-            log.info("[Kafka→OS] Indexed listing {}", id);
-        } catch (Exception e) {
-            log.error("[Kafka→OS] Failed to index listing: {}", e.getMessage(), e);
+    /** Thrown for events that will never succeed; see KafkaConfig. */
+    public static class MalformedEventException extends RuntimeException {
+        MalformedEventException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 
-    /**
-     * Removes deleted or expired listings from the search index.
-     */
-    @KafkaListener(topics = {LISTINGS_DELETED_TOPIC, LISTINGS_EXPIRED_TOPIC, LISTINGS_SOLD_TOPIC},
-                   groupId = "search-service-indexer")
-    public void onListingRemoved(ConsumerRecord<String, String> record) {
+    @KafkaListener(topics = {CREATED, UPDATED, DELETED, SOLD})
+    public void onListingEvent(ConsumerRecord<String, String> record) throws IOException {
+        Map<String, Object> listing;
+        Instant changedAt;
         try {
-            Map<String, Object> payload = objectMapper.readValue(record.value(), MAP_TYPE);
-            String id = listingId(payload);
-            if (id == null) {
-                log.warn("[Kafka→OS] Ignoring listing removal without id: topic={}", record.topic());
-                return;
-            }
-            searchService.removeListing(id);
-            log.info("[Kafka→OS] Removed listing {}", id);
-        } catch (Exception e) {
-            log.error("[Kafka→OS] Failed to remove listing: {}", e.getMessage(), e);
+            listing = objectMapper.readValue(record.value(), JSON_OBJECT);
+            changedAt = Instant.parse(String.valueOf(listing.get("ts")));
+        } catch (JacksonException | DateTimeException | IllegalArgumentException e) {
+            throw new MalformedEventException("unreadable listing event", e);
         }
-    }
+        if (!(listing.get("id") instanceof String id) || id.isBlank()) {
+            throw new MalformedEventException("listing event without an id", null);
+        }
 
-    private String listingId(Map<String, Object> payload) {
-        Object rawId = payload.get("id");
-        if (rawId instanceof String id && !id.isBlank()) {
-            return id;
+        switch (record.topic()) {
+            case CREATED, UPDATED -> index.put(id, listing, changedAt);
+            default -> index.remove(id, changedAt);
         }
-        return null;
     }
 }
