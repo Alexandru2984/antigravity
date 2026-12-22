@@ -17,6 +17,7 @@ main = do
 
 app :: Application
 app req respond = case requestMethod req of
+    "POST" | tooLarge -> respond $ responseLBS status413 [] "Body too large"
     "POST" -> do
         body <- strictRequestBody req
         case decode body of
@@ -26,3 +27,7 @@ app req respond = case requestMethod req of
                 else respond $ responseLBS status400 [("Content-Type", "application/json")] "{\"valid\":false, \"msg\":\"Negative values detected\"}"
             Nothing -> respond $ responseLBS status400 [] "Invalid JSON"
     _ -> respond $ responseLBS status200 [("Content-Type", "application/json")] "{\"status\":\"ready\"}"
+  where
+    tooLarge = case requestBodyLength req of
+        KnownLength size -> size > 65536
+        ChunkedBody -> True

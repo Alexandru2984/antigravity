@@ -43,9 +43,7 @@ function analyze_price(price::Float64, comparables)
     )
 end
 
-println("Julia pricing analytics node active on port $PORT")
-
-HTTP.serve("0.0.0.0", PORT) do request::HTTP.Request
+function handle(request::HTTP.Request)
     path = String(HTTP.URI(request.target).path)
 
     if request.method == "GET" && path == "/health"
@@ -70,3 +68,15 @@ HTTP.serve("0.0.0.0", PORT) do request::HTTP.Request
         return json_response(400, Dict("error" => "invalid request"))
     end
 end
+
+server = HTTP.serve!(handle, "0.0.0.0", PORT)
+
+# Julia compiles on first use, which takes longer than the gateway waits.
+HTTP.post(
+    "http://127.0.0.1:$PORT",
+    ["Content-Type" => "application/json"],
+    JSON.json(Dict("price" => 100, "comparables" => [90, 100.5, 120])),
+)
+
+println("Julia pricing analytics node active on port $PORT")
+wait(server)

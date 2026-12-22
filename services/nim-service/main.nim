@@ -21,8 +21,12 @@ proc titleCase(value: string): string =
   result = words.mapIt(if it.len > 0: it.capitalizeAscii() else: it).join(" ")
 
 proc slugify(value: string): string =
+  const plain = {
+    "ă": "a", "â": "a", "î": "i", "ș": "s", "ş": "s", "ț": "t", "ţ": "t",
+    "Ă": "a", "Â": "a", "Î": "i", "Ș": "s", "Ş": "s", "Ț": "t", "Ţ": "t",
+  }
   var pendingDash = false
-  for ch in value.toLowerAscii():
+  for ch in value.multiReplace(plain).toLowerAscii():
     if ch.isAlphaNumeric():
       if pendingDash and result.len > 0:
         result.add('-')

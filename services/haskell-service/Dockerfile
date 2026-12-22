@@ -1,11 +1,11 @@
-FROM haskell:9.4 AS builder
+FROM haskell:9.6 AS builder
 WORKDIR /app
 RUN cabal update
 RUN cabal install --lib wai warp http-types aeson bytestring
 COPY . .
 RUN ghc -threaded -o main Main.hs
 
-FROM debian:bullseye-slim
+FROM debian:bookworm-slim
 RUN apt-get update \
     && apt-get install -y libgmp10 \
     && useradd -r -s /usr/sbin/nologin app \

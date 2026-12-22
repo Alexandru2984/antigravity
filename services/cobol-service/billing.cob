@@ -5,7 +5,7 @@
        WORKING-STORAGE SECTION.
        01 WS-COMMAND-LINE      PIC X(64).
        01 WS-AMOUNT-CENTS      PIC 9(9) VALUE 0.
-       01 WS-TAX-BPS           PIC 9(4) VALUE 1900.
+       01 WS-TAX-BPS           PIC 9(4) VALUE 2100.
        01 WS-TAX-CENTS         PIC 9(9) VALUE 0.
        01 WS-TOTAL-CENTS       PIC 9(9) VALUE 0.
        01 WS-AMOUNT-OUT        PIC Z(8)9.

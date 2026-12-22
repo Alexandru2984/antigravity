@@ -1,4 +1,4 @@
-FROM php:8.2-cli-alpine
+FROM php:8.4-cli-alpine
 WORKDIR /app
 RUN addgroup -S polymarket && adduser -S app -G polymarket
 COPY index.php .
