@@ -129,23 +129,24 @@ for (const [index, row] of LISTINGS.entries()) {
       image_ids: [image.key],
     },
   });
-  listings.push({ id, seller, lei });
+  listings.push({ id, seller, lei, negotiable: index % 3 === 0 });
 }
 
 for (const [index, person] of people.entries()) {
   const next = people[(index + 1) % people.length];
   await call(`/feed/follow/${next.id}`, { token: person.token, method: 'POST' });
-  const wanted = listings.filter(({ seller }) => seller === next).slice(0, 3);
-  for (const { id } of wanted) {
+  const wanted = listings.filter(({ seller }) => seller === next);
+  for (const { id } of wanted.slice(0, 3)) {
     await call(`/listings/${id}/favorite`, { token: person.token, method: 'PUT' });
   }
   await call('/conversations', {
     token: person.token,
     json: { listing_id: wanted[0].id, body: 'Bună ziua! Mai este valabil anunțul?' },
   });
+  const { id, lei } = wanted.find(({ negotiable }) => negotiable);
   await call('/offers', {
     token: person.token,
-    json: { listing_id: wanted[1].id, amount: Math.round(wanted[1].lei * 90), message: 'Pot veni azi după el.' },
+    json: { listing_id: id, amount: Math.round(lei * 90), message: 'Pot veni azi după el.' },
   });
 }
 
