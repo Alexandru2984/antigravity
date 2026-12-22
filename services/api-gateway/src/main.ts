@@ -1,6 +1,5 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { ValidationPipe } from '@nestjs/common';
 import {
   FastifyAdapter,
   NestFastifyApplication,
@@ -58,7 +57,6 @@ async function bootstrap() {
     (_req, body, done) => done(null, body),
   );
 
-  app.useGlobalPipes(new ValidationPipe());
   app.enableShutdownHooks();
   app
     .getHttpAdapter()

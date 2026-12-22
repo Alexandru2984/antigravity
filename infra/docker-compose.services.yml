@@ -47,7 +47,6 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
       POLYGLOT_MESH_ENABLED: ${POLYGLOT_MESH_ENABLED:?POLYGLOT_MESH_ENABLED is required}
       POLYGLOT_MESH_MAX_CONCURRENCY: ${POLYGLOT_MESH_MAX_CONCURRENCY:-2}
-      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379
       AUTH_SERVICE_URL: http://auth-service:4001
       LISTING_SERVICE_URL: http://listing-service:4002
       SEARCH_SERVICE_URL: http://search-service:4003
@@ -82,8 +81,6 @@ services:
       - polymarket
     depends_on:
       auth-service:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "node -e \"require('node:http').get('http://127.0.0.1:' + (process.env.PORT || 4000) + '/health', (res) => process.exit(res.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""]

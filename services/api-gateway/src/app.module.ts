@@ -8,19 +8,14 @@ import { HealthModule } from './health/health.module';
 import { ProxyModule } from './proxy/proxy.module';
 import { AuthGuard } from './auth/auth.guard';
 import { RolesGuard } from './auth/roles.guard';
-import { RedisModule } from './redis/redis.module';
 import { StatusController } from './status.controller';
 import { ComputeController } from './compute.controller';
-import appConfig from './config/app.config';
 import { throttlerOptions } from './rate-limit/rate-limit';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-      load: [appConfig],
-      envFilePath: ['.env'],
-    }),
+    // Only loads a local .env file; everything reads process.env.
+    ConfigModule.forRoot(),
     JwtModule.registerAsync({
       global: true,
       useFactory: () => ({
@@ -29,7 +24,6 @@ import { throttlerOptions } from './rate-limit/rate-limit';
       }),
     }),
     ThrottlerModule.forRoot(throttlerOptions()),
-    RedisModule,
     HealthModule,
     ProxyModule,
   ],

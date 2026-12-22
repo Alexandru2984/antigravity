@@ -1,5 +1,4 @@
 import { Module, MiddlewareConsumer, RequestMethod } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { ProxyController } from './proxy.controller';
 import { RequestIdMiddleware } from '../middleware/request-id.middleware';
 

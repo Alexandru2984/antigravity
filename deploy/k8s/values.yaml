@@ -235,11 +235,9 @@ services:
       - { name: CORS_ORIGINS, key: CORS_ORIGINS }
       - { name: POLYGLOT_MESH_ENABLED, key: POLYGLOT_MESH_ENABLED }
       - { name: POLYGLOT_MESH_MAX_CONCURRENCY, key: POLYGLOT_MESH_MAX_CONCURRENCY }
-      - { name: REDIS_PASSWORD, key: REDIS_PASSWORD }
     env:
       - { name: PORT, value: "4000" }
       - { name: NODE_ENV, value: production }
-      - { name: REDIS_URL, value: "redis://:$(REDIS_PASSWORD)@redis:6379" }
       - { name: AUTH_SERVICE_URL, value: "http://auth-service:4001" }
       - { name: LISTING_SERVICE_URL, value: "http://listing-service:4002" }
       - { name: SEARCH_SERVICE_URL, value: "http://search-service:4003" }

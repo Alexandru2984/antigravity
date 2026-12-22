@@ -16,7 +16,6 @@ export class HealthController {
   @Public()
   @Get('ready')
   ready() {
-    // Could check Redis connection here
     return { status: 'ready', service: 'api-gateway' };
   }
 
