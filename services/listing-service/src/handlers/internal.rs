@@ -99,3 +99,26 @@ pub async fn by_sellers(
     let data = listings.into_iter().map(Into::into).collect();
     Ok(Json(Page::new(data, total, paging)))
 }
+
+#[derive(Deserialize)]
+pub struct IdsQuery {
+    ids: Vec<String>,
+}
+
+// ── POST /internal/listings/by-ids ─────────────────────────────
+/// The listings that are still for sale, in the order in which they were asked for.
+pub async fn by_ids(
+    State(state): State<AppState>,
+    _internal: Internal,
+    Json(IdsQuery { ids }): Json<IdsQuery>,
+) -> Result<Json<Value>> {
+    let ids = ids
+        .iter()
+        .take(200)
+        .map(|id| parse_id(id))
+        .collect::<Result<Vec<_>>>()?;
+    let mut listings = state.repo.live_listings(&ids).await?;
+    listings.sort_by_key(|listing| ids.iter().position(|id| Some(*id) == listing.id));
+    let data: Vec<ListingResponse> = listings.into_iter().map(Into::into).collect();
+    Ok(Json(json!({ "data": data })))
+}

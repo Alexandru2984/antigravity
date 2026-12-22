@@ -232,6 +232,12 @@ impl Repo {
             .await
     }
 
+    pub async fn live_listings(&self, ids: &[ObjectId]) -> Result<Vec<Listing>> {
+        let mut filter = live_filter();
+        filter.insert("_id", doc! { "$in": ids });
+        Ok(self.listings.find(filter).await?.try_collect().await?)
+    }
+
     async fn page_of_listings(
         &self,
         filter: Document,

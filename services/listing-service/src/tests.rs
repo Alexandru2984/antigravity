@@ -859,7 +859,7 @@ async fn listings_of_followed_sellers() {
 
     let body = json!({ "seller_ids": [one.0, two.0], "limit": 10 });
     let (_, page) = app.post(other, "/internal/listings/by-sellers", body).await;
-    assert_eq!(ids(&page), [second, first]);
+    assert_eq!(ids(&page), [second.clone(), first.clone()]);
     let (_, none) = app
         .post(
             other,
@@ -868,5 +868,15 @@ async fn listings_of_followed_sellers() {
         )
         .await;
     assert_eq!(none["total"], 0);
+
+    let sold = app.publish(one, json!({})).await;
+    app.post(one, &format!("/listings/{sold}/mark-sold"), json!({}))
+        .await;
+    let body = json!({ "ids": [second, sold, first, "f".repeat(24)] });
+    let (_, found) = app.post(other, "/internal/listings/by-ids", body).await;
+    assert_eq!(ids(&found), [second, first]);
+    let body = json!({ "ids": ["nonsense"] });
+    let (status, _) = app.post(other, "/internal/listings/by-ids", body).await;
+    assert!(status.is_client_error());
     app.stop().await;
 }
