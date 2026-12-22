@@ -5,6 +5,7 @@ on:
     paths:
       - 'services/analytics-service/**'
       - 'services/ml-service/**'
+      - 'infra/db/clickhouse/init.sql'
       - '.github/workflows/ci-python.yml'
   pull_request:
     paths:
@@ -15,21 +16,33 @@ jobs:
   analytics:
     name: Analytics Service
     runs-on: ubuntu-latest
+    services:
+      clickhouse:
+        image: clickhouse/clickhouse-server:24.3-alpine
+        env:
+          CLICKHOUSE_USER: polymarket
+          CLICKHOUSE_PASSWORD: test
+        ports: ['9000:9000']
+        options: --ulimit nofile=65536:65536
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install uv
-        run: pip install uv
-      - name: Install deps
-        run: cd services/analytics-service && uv pip install --system -e . ruff mypy pytest pytest-asyncio pytest-cov
+      - name: Install dependencies
+        run: |
+          pip install poetry==2.5.3
+          cd services/analytics-service
+          poetry config virtualenvs.create false
+          poetry install --no-root --no-interaction
       - name: ruff lint
         run: cd services/analytics-service && ruff check .
       - name: mypy type check
         run: cd services/analytics-service && mypy --ignore-missing-imports analytics_service tests
       - name: pytest
-        run: cd services/analytics-service && pytest --cov=analytics_service --cov-report=term-missing -q
+        env:
+          CLICKHOUSE_TEST_HOST: 127.0.0.1
+        run: cd services/analytics-service && python -m pytest -q
       - name: Build Docker
         if: github.ref == 'refs/heads/main'
         run: docker build -t polymarket/analytics-service:${{ github.sha }} services/analytics-service/
@@ -37,21 +50,35 @@ jobs:
   ml:
     name: ML Service
     runs-on: ubuntu-latest
+    services:
+      neo4j:
+        image: neo4j:5.18-community
+        env:
+          NEO4J_AUTH: neo4j/testtest
+        ports: ['7687:7687']
+        options: >-
+          --health-cmd "cypher-shell -u neo4j -p testtest 'RETURN 1'"
+          --health-interval 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install uv
-        run: pip install uv
-      - name: Install deps
-        run: cd services/ml-service && uv pip install --system -e . ruff mypy pytest pytest-cov
+      - name: Install dependencies
+        run: |
+          pip install poetry==2.5.3
+          cd services/ml-service
+          poetry config virtualenvs.create false
+          poetry install --no-root --no-interaction
       - name: ruff lint
         run: cd services/ml-service && ruff check .
       - name: mypy type check
         run: cd services/ml-service && mypy --ignore-missing-imports ml_service tests
       - name: pytest
-        run: cd services/ml-service && pytest --cov=ml_service -q
+        env:
+          NEO4J_TEST_URI: bolt://127.0.0.1:7687
+        run: cd services/ml-service && python -m pytest -q
       - name: Build Docker
         if: github.ref == 'refs/heads/main'
         run: docker build -t polymarket/ml-service:${{ github.sha }} services/ml-service/

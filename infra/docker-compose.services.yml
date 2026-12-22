@@ -409,17 +409,15 @@ services:
     environment:
       PORT: 4010
       CLICKHOUSE_HOST: clickhouse
-      CLICKHOUSE_PORT: 8123
+      CLICKHOUSE_PORT: 9000
       CLICKHOUSE_USER: polymarket
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?CLICKHOUSE_PASSWORD is required}
       CLICKHOUSE_DB: polymarket_analytics
-      KAFKA_BROKERS: kafka:29092
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
     networks:
       - polymarket
     depends_on:
       clickhouse:
-        condition: service_healthy
-      kafka:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.getenv('PORT', '4010'), timeout=2)\""]
@@ -478,6 +476,8 @@ services:
       NEO4J_USER: neo4j
       NEO4J_PASSWORD: ${NEO4J_PASSWORD:?NEO4J_PASSWORD is required}
       KAFKA_BROKERS: kafka:29092
+      LISTING_SERVICE_URL: http://listing-service:4002
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
     networks:
       - polymarket
     depends_on:
@@ -493,7 +493,7 @@ services:
 
   # ── Stream Processor (Scala / Akka Streams) ─────────────────
   stream-processor:
-    <<: *app_security
+    <<: *readonly_app_security
     build:
       context: ../services/stream-processor
       dockerfile: Dockerfile
@@ -504,19 +504,14 @@ services:
       - "4013"
     environment:
       PORT: 4013
-      HTTP_PORT: 4013
       KAFKA_BROKERS: kafka:29092
-      TIMESCALE_URL: jdbc:postgresql://timescale:5432/polymarket_metrics
-      TIMESCALE_USER: polymarket
-      TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD:?TIMESCALE_PASSWORD is required}
-      CLICKHOUSE_HOST: clickhouse
-      CLICKHOUSE_PORT: 8123
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: polymarket
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?CLICKHOUSE_PASSWORD is required}
     networks:
       - polymarket
     depends_on:
       kafka:
-        condition: service_healthy
-      timescale:
         condition: service_healthy
       clickhouse:
         condition: service_healthy

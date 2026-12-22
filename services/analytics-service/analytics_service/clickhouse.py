@@ -1,32 +1,19 @@
 import os
-import re
+from collections.abc import Iterator
 
-import clickhouse_driver
-
-_client = None
-
-_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+from clickhouse_driver import Client
 
 
-def clickhouse_database() -> str:
-    database = os.getenv("CLICKHOUSE_DB", "polymarket_analytics")
-    if not _IDENTIFIER_RE.fullmatch(database):
-        raise ValueError("CLICKHOUSE_DB must be a valid ClickHouse identifier")
-    return database
-
-def get_clickhouse_client() -> clickhouse_driver.Client:
-    global _client
-    if _client is None:
-        host = os.getenv("CLICKHOUSE_HOST", "clickhouse")
-        port = int(os.getenv("CLICKHOUSE_PORT", "9000"))
-        user = os.getenv("CLICKHOUSE_USER", "default")
-        pwd = os.getenv("CLICKHOUSE_PASSWORD", "")
-        database = clickhouse_database()
-        _client = clickhouse_driver.Client(
-            host=host,
-            port=port,
-            user=user,
-            password=pwd,
-            database=database,
-        )
-    return _client
+def clickhouse() -> Iterator[Client]:
+    """One connection per request, because the driver's client is not thread-safe."""
+    with Client(
+        host=os.getenv("CLICKHOUSE_HOST", "clickhouse"),
+        port=int(os.getenv("CLICKHOUSE_PORT", "9000")),
+        user=os.getenv("CLICKHOUSE_USER", "default"),
+        password=os.getenv("CLICKHOUSE_PASSWORD", ""),
+        database=os.getenv("CLICKHOUSE_DB", "polymarket_analytics"),
+        connect_timeout=5,
+        send_receive_timeout=15,
+        settings={"max_execution_time": 10},
+    ) as client:
+        yield client

@@ -462,13 +462,13 @@ services:
     memLimit: 320Mi
     envSecret:
       - { name: CLICKHOUSE_PASSWORD, key: CLICKHOUSE_PASSWORD }
+      - { name: INTERNAL_SERVICE_TOKEN, key: INTERNAL_SERVICE_TOKEN }
     env:
       - { name: PORT, value: "4010" }
       - { name: CLICKHOUSE_HOST, value: clickhouse }
-      - { name: CLICKHOUSE_PORT, value: "8123" }
+      - { name: CLICKHOUSE_PORT, value: "9000" }
       - { name: CLICKHOUSE_USER, value: polymarket }
       - { name: CLICKHOUSE_DB, value: polymarket_analytics }
-      - { name: KAFKA_BROKERS, value: "kafka:29092" }
   chat-service:
     enabled: true
     image: docker.io/library/infra-chat-service:latest
@@ -496,11 +496,13 @@ services:
     memLimit: 600Mi
     envSecret:
       - { name: NEO4J_PASSWORD, key: NEO4J_PASSWORD }
+      - { name: INTERNAL_SERVICE_TOKEN, key: INTERNAL_SERVICE_TOKEN }
     env:
       - { name: PORT, value: "4012" }
       - { name: NEO4J_URI, value: "bolt://neo4j:7687" }
       - { name: NEO4J_USER, value: neo4j }
       - { name: KAFKA_BROKERS, value: "kafka:29092" }
+      - { name: LISTING_SERVICE_URL, value: "http://listing-service:4002" }
   stream-processor:
     enabled: true
     image: docker.io/library/infra-stream-processor:latest
@@ -509,15 +511,12 @@ services:
     healthDelay: 40
     memLimit: 600Mi
     envSecret:
-      - { name: TIMESCALE_PASSWORD, key: TIMESCALE_PASSWORD }
+      - { name: CLICKHOUSE_PASSWORD, key: CLICKHOUSE_PASSWORD }
     env:
       - { name: PORT, value: "4013" }
-      - { name: HTTP_PORT, value: "4013" }
       - { name: KAFKA_BROKERS, value: "kafka:29092" }
-      - { name: TIMESCALE_URL, value: "jdbc:postgresql://timescale:5432/polymarket_metrics" }
-      - { name: TIMESCALE_USER, value: polymarket }
-      - { name: CLICKHOUSE_HOST, value: clickhouse }
-      - { name: CLICKHOUSE_PORT, value: "8123" }
+      - { name: CLICKHOUSE_URL, value: "http://clickhouse:8123" }
+      - { name: CLICKHOUSE_USER, value: polymarket }
   config-service:
     enabled: true
     image: docker.io/library/infra-config-service:latest
