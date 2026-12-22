@@ -4,7 +4,6 @@ import {
   Delete,
   Get,
   Logger,
-  Patch,
   Post,
   Put,
   Req,
@@ -103,10 +102,27 @@ export class ProxyController {
   }
 
   @Post('listings/*')
+  proxyListingsPost(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(
+      req,
+      res,
+      'listings',
+      'listings/' + wildcardPath(req),
+    );
+  }
+
   @Put('listings/*')
-  @Patch('listings/*')
+  proxyListingsPut(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(
+      req,
+      res,
+      'listings',
+      'listings/' + wildcardPath(req),
+    );
+  }
+
   @Delete('listings/*')
-  proxyListingsWrite(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+  proxyListingsDelete(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
     return this.proxyRequest(
       req,
       res,
@@ -218,6 +234,12 @@ export class ProxyController {
 
   // ── Profiles (public read, owner write) ──────────────────────
   @Public()
+  @Get('profiles')
+  proxyProfilesBatchRead(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(req, res, 'profiles', 'profiles');
+  }
+
+  @Public()
   @Get('profiles/*')
   proxyProfilesRead(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
     return this.proxyRequest(
@@ -257,8 +279,12 @@ export class ProxyController {
   }
 
   @Post('feed/*')
+  proxyFeedPost(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(req, res, 'feed', 'feed/' + wildcardPath(req));
+  }
+
   @Delete('feed/*')
-  proxyFeedWrite(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+  proxyFeedDelete(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
     return this.proxyRequest(req, res, 'feed', 'feed/' + wildcardPath(req));
   }
 
@@ -286,10 +312,27 @@ export class ProxyController {
   }
 
   @Post('reviews/*')
+  proxyReviewsPost(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(
+      req,
+      res,
+      'reviews',
+      'api/reviews/' + wildcardPath(req),
+    );
+  }
+
   @Put('reviews/*')
-  @Patch('reviews/*')
+  proxyReviewsPut(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    return this.proxyRequest(
+      req,
+      res,
+      'reviews',
+      'api/reviews/' + wildcardPath(req),
+    );
+  }
+
   @Delete('reviews/*')
-  proxyReviewsWrite(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+  proxyReviewsDelete(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
     return this.proxyRequest(
       req,
       res,

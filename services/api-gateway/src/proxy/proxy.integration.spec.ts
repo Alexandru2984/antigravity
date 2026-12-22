@@ -204,4 +204,36 @@ describe('ProxyController against a live upstream', () => {
     expect([401, 404]).toContain(response.status);
     expect(seen).toHaveLength(0);
   });
+
+  it.each([
+    ['PUT', 'listings/1', '/listings/1'],
+    ['DELETE', 'listings/1', '/listings/1'],
+    ['DELETE', 'listings/1/favorite', '/listings/1/favorite'],
+    ['POST', 'listings/1/renew', '/listings/1/renew'],
+    ['POST', 'feed/follow/1', '/feed/follow/1'],
+    ['DELETE', 'feed/follow/1', '/feed/follow/1'],
+    ['POST', 'reviews/1/reply', '/api/reviews/1/reply'],
+    ['PUT', 'reviews/1', '/api/reviews/1'],
+    ['DELETE', 'reviews/1', '/api/reviews/1'],
+    ['PUT', 'conversations/1/block', '/conversations/1/block'],
+    ['DELETE', 'saved-searches/1', '/saved-searches/1'],
+    ['DELETE', 'notifications', '/notifications'],
+    ['PUT', 'me/profile', '/me/profile'],
+  ])(
+    '%s %s reaches its service, signed in only',
+    async (method, path, target) => {
+      const anonymous = await send('/api/v1/' + path, { method });
+      expect(anonymous.status).toBe(401);
+      expect(seen).toHaveLength(0);
+
+      await send('/api/v1/' + path, { method, headers: bearer() });
+      expect(seen).toHaveLength(1);
+      expect([seen[0].method, seen[0].url]).toEqual([method, target]);
+    },
+  );
+
+  it('serves several public profiles at once', async () => {
+    await send('/api/v1/profiles?ids=a,b');
+    expect(seen[0].url).toBe('/profiles?ids=a,b');
+  });
 });

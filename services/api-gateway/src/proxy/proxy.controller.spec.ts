@@ -174,13 +174,16 @@ describe('ProxyController', () => {
     expect(publicMetadata('proxyReviewsRootRead')).toBe(true);
     expect(publicMetadata('proxyReviewsRead')).toBe(true);
     expect(publicMetadata('proxyReviewsRootCreate')).toBeUndefined();
-    expect(publicMetadata('proxyReviewsWrite')).toBeUndefined();
+    expect(publicMetadata('proxyReviewsPost')).toBeUndefined();
+    expect(publicMetadata('proxyReviewsPut')).toBeUndefined();
+    expect(publicMetadata('proxyReviewsDelete')).toBeUndefined();
   });
 
   it('keeps feed reads public but requires auth for follow writes', () => {
     expect(publicMetadata('proxyFeedRootRead')).toBe(true);
     expect(publicMetadata('proxyFeedRead')).toBe(true);
-    expect(publicMetadata('proxyFeedWrite')).toBeUndefined();
+    expect(publicMetadata('proxyFeedPost')).toBeUndefined();
+    expect(publicMetadata('proxyFeedDelete')).toBeUndefined();
   });
 
   it('keeps Stripe payment webhook public but requires auth for other payment routes', () => {
@@ -275,7 +278,7 @@ describe('ProxyController', () => {
     await controller.proxyReviewsRootRead(rootReq, res as never);
     await controller.proxyReviewsRead(listingReq, res as never);
     await controller.proxyReviewsRootCreate(rootReq, res as never);
-    await controller.proxyReviewsWrite(writeReq, res as never);
+    await controller.proxyReviewsPut(writeReq, res as never);
 
     expect(proxyRequest).toHaveBeenNthCalledWith(
       1,
@@ -335,7 +338,7 @@ describe('ProxyController', () => {
 
     await controller.proxyFeedRootRead(rootReq, res as never);
     await controller.proxyFeedRead(readReq, res as never);
-    await controller.proxyFeedWrite(writeReq, res as never);
+    await controller.proxyFeedPost(writeReq, res as never);
 
     expect(proxyRequest).toHaveBeenNthCalledWith(
       1,
