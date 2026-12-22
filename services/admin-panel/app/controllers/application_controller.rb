@@ -4,6 +4,8 @@
 class ApplicationController < ActionController::Base
   PER_PAGE = 50
 
+  protect_from_forgery with: :exception
+
   http_basic_authenticate_with name: Rails.configuration.x.username,
                                password: Rails.configuration.x.password,
                                realm: 'PolyMarket'

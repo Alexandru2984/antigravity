@@ -100,6 +100,7 @@ These were invisible in the separate test suites.
 | The statistics writer can count a batch twice after a crash | Accuracy only | Accepted |
 | Observability images (Grafana, Loki, Jaeger, collector) are old | Not published | An update when that stack is used |
 | Rate limits of the gateway are kept per process | Several replicas multiply them; Nginx still limits | A shared store, when replicas are used |
+| Most third-party GitHub Actions follow a version tag; only the Trivy one is pinned to a commit | CI only, with a read-mostly token | Pinning, kept current by Dependabot |
 | Kubernetes templates were reviewed, not applied | – | A test cluster |
 
 ## Verification
@@ -117,6 +118,8 @@ Run on the isolated stack, on the final code unless noted:
 | In-place upgrade of the data stores | same reviews, events, graph nodes, documents and topics |
 | Polyglot lab | every consulted node answered |
 | CI guards on the Compose files and scripts | 21 of 21 |
+| Semgrep on services, libraries and frontend | clean; three false positives are marked in the code |
+| Gitleaks on the whole history | clean, except the known items listed in `.gitleaksignore` |
 
 Not verified: a real Stripe account, the observability stack, Kubernetes, and upgrades of volumes
 created by `minio/minio`. The new MinIO image runs as user 65532, so those volumes need

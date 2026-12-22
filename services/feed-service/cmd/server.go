@@ -94,7 +94,8 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(listings)
+	// JSON from listing-service, never rendered as HTML.
+	_, _ = w.Write(listings) // nosemgrep: no-direct-write-to-responsewriter
 }
 
 func (s *Server) listingsOf(ctx context.Context, sellers []string, page, limit int) ([]byte, error) {

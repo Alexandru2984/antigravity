@@ -4,3 +4,6 @@
 7466c6f018d8c9db0386d93016c160f480e3bfd3:scripts/seed.sh:curl-auth-user:147
 7466c6f018d8c9db0386d93016c160f480e3bfd3:services/api-gateway/README.md:generic-api-key:5
 12a51ec57ce207d8ce6cd345dc955b00543b2aa7:.github/workflows/ci-payment.yml:stripe-access-token:48
+# The sample nonce of RFC 6455 in WebSocket handshake tests
+26588c226a81f80f3476eaf3f7c7d32e5ba11466:services/notification-service/test/notification_service_web/handshake_test.exs:generic-api-key:14
+809bbe1b4c234761aa9cb7ba16768b18a1b73958:services/chat-service/test/chat_service_web/handshake_test.exs:generic-api-key:14
