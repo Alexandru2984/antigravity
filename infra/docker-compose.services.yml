@@ -612,8 +612,7 @@ services:
     expose:
       - "3000"
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
-      NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-wss://polyglot.micutu.com}
+      API_URL: http://api-gateway:4000
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://polyglot.micutu.com}
       NODE_ENV: production
       # Next.js standalone server binds to $HOSTNAME; Docker defaults it to the
@@ -626,7 +625,7 @@ services:
       api-gateway:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/robots.txt"]
       interval: 15s
       timeout: 5s
       retries: 3

@@ -520,16 +520,15 @@ services:
     enabled: true
     image: docker.io/library/infra-frontend:latest
     port: 3000
-    healthPath: /
+    healthPath: /robots.txt
     healthDelay: 20
     memLimit: 400Mi
     envSecret:
-      - { name: NEXT_PUBLIC_API_URL, key: NEXT_PUBLIC_API_URL }
-      - { name: NEXT_PUBLIC_WS_URL, key: NEXT_PUBLIC_WS_URL }
       - { name: NEXT_PUBLIC_APP_URL, key: NEXT_PUBLIC_APP_URL }
     env:
       - { name: NODE_ENV, value: production }
       - { name: HOSTNAME, value: "0.0.0.0" }
+      - { name: API_URL, value: "http://api-gateway:4000" }
 
 # External databases still on Docker Compose (reached during the hybrid phase).
 # Filled in when DB-dependent services are migrated; see plan Faza 1c.

@@ -456,8 +456,7 @@ jobs:
               'admin-panel': {'RAILS_ENV': 'production', 'PORT': '4016'},
               'frontend': {
                   'NODE_ENV': 'production',
-                  'NEXT_PUBLIC_API_URL': '',
-                  'NEXT_PUBLIC_WS_URL': 'wss://polyglot.micutu.com',
+                  'API_URL': 'http://api-gateway:4000',
                   'NEXT_PUBLIC_APP_URL': 'https://polyglot.micutu.com',
               },
           }
