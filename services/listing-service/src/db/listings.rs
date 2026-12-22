@@ -220,6 +220,18 @@ impl Repo {
             .await
     }
 
+    pub async fn listings_of_sellers(
+        &self,
+        sellers: &[Uuid],
+        paging: Paging,
+    ) -> Result<(Vec<Listing>, u64)> {
+        let sellers: Vec<Bson> = sellers.iter().copied().map(uuid_bson).collect();
+        let mut filter = live_filter();
+        filter.insert("seller_id", doc! { "$in": sellers });
+        self.page_of_listings(filter, doc! { "created_at": -1, "_id": -1 }, paging)
+            .await
+    }
+
     async fn page_of_listings(
         &self,
         filter: Document,

@@ -116,6 +116,56 @@ impl Repo {
             .ok_or(AppError::NotFound)
     }
 
+    /// The offer the seller accepted from this buyer, if any.
+    pub async fn accepted_offer(
+        &self,
+        listing_id: ObjectId,
+        buyer_id: Uuid,
+    ) -> Result<Option<Offer>> {
+        Ok(self
+            .offers
+            .find_one(doc! {
+                "listing_id": listing_id,
+                "buyer_id": uuid_bson(buyer_id),
+                "status": "accepted",
+            })
+            .sort(doc! { "updated_at": -1 })
+            .await?)
+    }
+
+    /// Records an online purchase as an accepted offer. Safe to repeat.
+    pub async fn record_purchase(
+        &self,
+        listing: &Listing,
+        buyer_id: Uuid,
+        amount: i64,
+    ) -> Result<()> {
+        let listing_id = listing.id.ok_or(AppError::NotFound)?;
+        if self.accepted_offer(listing_id, buyer_id).await?.is_some() {
+            return Ok(());
+        }
+        let at = Bson::DateTime(bson::DateTime::now());
+        self.offers
+            .update_one(
+                doc! {
+                    "listing_id": listing_id,
+                    "buyer_id": uuid_bson(buyer_id),
+                    "status": "pending",
+                },
+                doc! {
+                    "$set": { "status": "accepted", "amount": amount, "updated_at": at.clone() },
+                    "$setOnInsert": {
+                        "seller_id": uuid_bson(listing.seller_id),
+                        "currency": listing.currency.as_str(),
+                        "created_at": at,
+                    },
+                },
+            )
+            .upsert(true)
+            .await?;
+        Ok(())
+    }
+
     /// Closes whatever is still pending on listings that left the market and
     /// returns those offers, so their buyers can be told.
     pub async fn close_offers(&self, listing_ids: &[ObjectId]) -> Result<Vec<Offer>> {

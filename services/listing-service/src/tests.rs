@@ -14,7 +14,12 @@ use tokio_util::task::TaskTracker;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use crate::{consumer, db::Repo, events::Events, router, AppState, AppStateInner};
+use crate::{
+    consumer::{self, Event},
+    db::Repo,
+    events::Events,
+    router, AppState, AppStateInner,
+};
 
 const TOKEN: &str = "internal-token";
 const IMAGE: &str = "6f9619ff-8b86-4d01-b42d-00cf4fc964ff";
@@ -726,7 +731,7 @@ async fn account_events_clean_up_after_a_user() {
     )
     .await;
 
-    consumer::handle(&app.state, "polymarket.users.disabled", leaver.0)
+    consumer::handle(&app.state, &Event::Disabled(leaver.0))
         .await
         .unwrap();
     assert_eq!(
@@ -735,7 +740,7 @@ async fn account_events_clean_up_after_a_user() {
     );
 
     for _ in 0..2 {
-        consumer::handle(&app.state, "polymarket.users.deleted", leaver.0)
+        consumer::handle(&app.state, &Event::Deleted(leaver.0))
             .await
             .unwrap();
     }
@@ -773,5 +778,95 @@ async fn export_walks_all_live_listings() {
         .await;
     assert_eq!((ids(&first).len(), ids(&second).len()), (2, 1));
     assert_eq!(second["next"], Value::Null);
+    app.stop().await;
+}
+
+#[tokio::test]
+async fn deals_follow_the_accepted_offer_and_the_payment() {
+    let app = App::start().await;
+    let (seller, buyer, rival) = (User::new(), User::new(), User::new());
+    let id = app
+        .publish(seller, json!({ "price": 10_000, "negotiable": true }))
+        .await;
+    let deal = |user: User| {
+        let path = format!("/internal/listings/{id}/deal?buyer={}", user.0);
+        let app = &app;
+        async move { app.get(Some(User::new()), &path).await }
+    };
+
+    let before = deal(buyer).await;
+    assert_eq!(before["amount"], 10_000);
+    assert_eq!(before["available"], true);
+    assert_eq!(before["agreed"], false);
+
+    let offer = json!({ "listing_id": id, "amount": 8_000 });
+    let (_, offer) = app.post(buyer, "/offers", offer).await;
+    let accept = format!("/offers/{}/accept", offer["id"].as_str().unwrap());
+    app.post(seller, &accept, json!({})).await;
+    assert_eq!(deal(buyer).await["amount"], 8_000);
+    assert_eq!(deal(buyer).await["agreed"], true);
+    assert_eq!(deal(rival).await["amount"], 10_000);
+
+    // The rival pays the full price first; the event may arrive twice.
+    let body = json!({ "listing_id": id, "buyer_id": rival.0, "amount": 10_000 }).to_string();
+    let paid = Event::parse("polymarket.payments.completed", body.as_bytes()).unwrap();
+    for _ in 0..2 {
+        consumer::handle(&app.state, &paid).await.unwrap();
+    }
+    let after = deal(rival).await;
+    assert_eq!(
+        (&after["agreed"], &after["available"]),
+        (&json!(true), &json!(false))
+    );
+    let offers = app.get(Some(rival), "/offers?role=buyer").await;
+    assert_eq!(offers["total"], 1);
+    assert_eq!(offers["data"][0]["status"], "accepted");
+    assert_eq!(
+        app.get(None, &format!("/listings/{id}")).await["status"],
+        "sold"
+    );
+
+    let unknown = json!({ "listing_id": "nope", "buyer_id": rival.0, "amount": 1 }).to_string();
+    let unknown = Event::parse("polymarket.payments.completed", unknown.as_bytes()).unwrap();
+    consumer::handle(&app.state, &unknown).await.unwrap();
+    assert!(Event::parse("polymarket.payments.completed", b"{}").is_none());
+
+    let (status, _) = app
+        .call(
+            None,
+            Method::GET,
+            &format!("/internal/listings/{id}/deal?buyer={}", buyer.0),
+            None,
+        )
+        .await;
+    assert_eq!(status, 403);
+    app.stop().await;
+}
+
+#[tokio::test]
+async fn listings_of_followed_sellers() {
+    let app = App::start().await;
+    let (one, two, other) = (User::new(), User::new(), User::new());
+    let first = app.publish(one, json!({})).await;
+    let second = app.publish(two, json!({})).await;
+    app.publish(other, json!({})).await;
+    app.post(
+        one,
+        &format!("/listings/{}/mark-sold", app.publish(one, json!({})).await),
+        json!({}),
+    )
+    .await;
+
+    let body = json!({ "seller_ids": [one.0, two.0], "limit": 10 });
+    let (_, page) = app.post(other, "/internal/listings/by-sellers", body).await;
+    assert_eq!(ids(&page), [second, first]);
+    let (_, none) = app
+        .post(
+            other,
+            "/internal/listings/by-sellers",
+            json!({ "seller_ids": [] }),
+        )
+        .await;
+    assert_eq!(none["total"], 0);
     app.stop().await;
 }

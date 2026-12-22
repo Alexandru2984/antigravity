@@ -1,4 +1,4 @@
-//! Reacts to account events from auth-service.
+//! Reacts to account events from auth-service and to completed payments.
 
 use anyhow::Result;
 use rdkafka::{
@@ -10,14 +10,41 @@ use serde::Deserialize;
 use std::time::Duration;
 use uuid::Uuid;
 
-use crate::AppState;
+use crate::{error::AppError, handlers::listings::close_offers, AppState};
 
 const DELETED: &str = "polymarket.users.deleted";
 const DISABLED: &str = "polymarket.users.disabled";
 
-#[derive(Deserialize)]
-struct UserEvent {
-    user_id: Uuid,
+const PAID: &str = "polymarket.payments.completed";
+
+#[derive(Debug)]
+pub enum Event {
+    Disabled(Uuid),
+    Deleted(Uuid),
+    Paid(Payment),
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Payment {
+    pub listing_id: String,
+    pub buyer_id: Uuid,
+    pub amount: i64,
+}
+
+impl Event {
+    pub fn parse(topic: &str, body: &[u8]) -> Option<Self> {
+        #[derive(Deserialize)]
+        struct UserEvent {
+            user_id: Uuid,
+        }
+        let user = || serde_json::from_slice::<UserEvent>(body).ok();
+        match topic {
+            DELETED => user().map(|event| Event::Deleted(event.user_id)),
+            DISABLED => user().map(|event| Event::Disabled(event.user_id)),
+            PAID => serde_json::from_slice(body).ok().map(Event::Paid),
+            _ => None,
+        }
+    }
 }
 
 pub fn subscribe(brokers: &str) -> Result<StreamConsumer> {
@@ -27,7 +54,7 @@ pub fn subscribe(brokers: &str) -> Result<StreamConsumer> {
         .set("auto.offset.reset", "earliest")
         .set("enable.auto.commit", "false")
         .create()?;
-    consumer.subscribe(&[DELETED, DISABLED])?;
+    consumer.subscribe(&[DELETED, DISABLED, PAID])?;
     Ok(consumer)
 }
 
@@ -36,7 +63,7 @@ pub async fn run(consumer: StreamConsumer, state: AppState) {
         let message = match consumer.recv().await {
             Ok(message) => message,
             Err(error) => {
-                tracing::warn!(%error, "account events are unavailable");
+                tracing::warn!(%error, "events are unavailable");
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 continue;
             }
@@ -44,13 +71,13 @@ pub async fn run(consumer: StreamConsumer, state: AppState) {
 
         let event = message
             .payload()
-            .and_then(|body| serde_json::from_slice::<UserEvent>(body).ok());
+            .and_then(|body| Event::parse(message.topic(), body));
         match event {
             // Malformed messages will not improve by retrying, so skip them.
-            None => tracing::error!(topic = message.topic(), "ignoring malformed account event"),
-            Some(UserEvent { user_id }) => {
-                while let Err(error) = handle(&state, message.topic(), user_id).await {
-                    tracing::error!(%error, "account event failed, retrying");
+            None => tracing::error!(topic = message.topic(), "ignoring malformed event"),
+            Some(event) => {
+                while let Err(error) = handle(&state, &event).await {
+                    tracing::error!(%error, "event failed, retrying");
                     tokio::time::sleep(Duration::from_secs(5)).await;
                 }
             }
@@ -63,24 +90,49 @@ pub async fn run(consumer: StreamConsumer, state: AppState) {
 }
 
 /// Idempotent, because Kafka may deliver an event more than once.
-pub async fn handle(state: &AppState, topic: &str, user_id: Uuid) -> crate::error::Result<()> {
+pub async fn handle(state: &AppState, event: &Event) -> Result<(), AppError> {
     let repo = &state.repo;
-    let gone = match topic {
-        DELETED => {
+    let (user_id, gone) = match event {
+        Event::Paid(payment) => return paid(state, payment).await,
+        &Event::Deleted(user_id) => {
             repo.erase_offers_of(user_id).await?;
             repo.erase_favorites_of(user_id).await?;
             repo.erase_saved_searches_of(user_id).await?;
-            repo.erase_listings_of(user_id).await?
+            (user_id, repo.erase_listings_of(user_id).await?)
         }
-        DISABLED => {
+        &Event::Disabled(user_id) => {
             let ids = repo.expire_listings_of(user_id).await?;
             repo.close_offers(&ids).await?;
-            ids
+            (user_id, ids)
         }
-        _ => return Ok(()),
     };
     for id in gone {
         state.events.listing_deleted(&id.to_hex(), user_id);
     }
     Ok(())
+}
+
+/// Takes a listing that was paid for online off the market.
+async fn paid(state: &AppState, payment: &Payment) -> Result<(), AppError> {
+    let listing = match state.repo.find_listing(&payment.listing_id).await {
+        // The seller may have deleted it, or the account, in the meantime.
+        Err(AppError::NotFound | AppError::Validation(_)) => return Ok(()),
+        found => found?,
+    };
+    state
+        .repo
+        .record_purchase(&listing, payment.buyer_id, payment.amount)
+        .await?;
+    match state
+        .repo
+        .mark_sold(&payment.listing_id, listing.seller_id)
+        .await
+    {
+        Ok(listing) => {
+            state.events.listing("sold", &listing);
+            close_offers(state, &listing).await
+        }
+        Err(AppError::NotFound) => Ok(()), // already sold
+        Err(error) => Err(error),
+    }
 }

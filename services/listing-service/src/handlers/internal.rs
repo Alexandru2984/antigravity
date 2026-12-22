@@ -2,13 +2,21 @@
 //! are unreachable from outside, and still demand the internal token.
 
 use axum::{
-    extract::{Query, State},
+    extract::{Path, Query, State},
     Json,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{db::parse_id, error::Result, extract::Internal, models::ListingResponse, AppState};
+use uuid::Uuid;
+
+use crate::{
+    db::parse_id,
+    error::{AppError, Result},
+    extract::Internal,
+    models::{ListingResponse, Page, Paging},
+    AppState,
+};
 
 #[derive(Deserialize)]
 pub struct ExportQuery {
@@ -35,4 +43,59 @@ pub async fn export(
         .then(|| listings.last().map(|listing| listing.id.clone()))
         .flatten();
     Ok(Json(json!({ "data": listings, "next": next })))
+}
+
+#[derive(Deserialize)]
+pub struct DealQuery {
+    buyer: Uuid,
+}
+
+// ── GET /internal/listings/:id/deal?buyer=<uuid> ───────────────
+/// What this buyer would pay, and whether the seller has agreed to sell to them.
+/// Payments must charge this amount and reviews need the agreement.
+pub async fn deal(
+    State(state): State<AppState>,
+    _internal: Internal,
+    Path(id): Path<String>,
+    Query(DealQuery { buyer }): Query<DealQuery>,
+) -> Result<Json<Value>> {
+    let listing = state.repo.find_listing(&id).await?;
+    let listing_id = listing.id.ok_or(AppError::NotFound)?;
+    let agreed = state.repo.accepted_offer(listing_id, buyer).await?;
+    // An offer accepted in another currency no longer describes this listing.
+    let amount = agreed
+        .as_ref()
+        .filter(|offer| offer.currency == listing.currency)
+        .map_or(listing.price, |offer| offer.amount);
+    Ok(Json(json!({
+        "listing_id": id,
+        "seller_id": listing.seller_id,
+        "title": listing.title,
+        "amount": amount,
+        "currency": listing.currency,
+        "available": listing.is_live(),
+        "agreed": agreed.is_some(),
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct SellersQuery {
+    seller_ids: Vec<Uuid>,
+    page: Option<u64>,
+    limit: Option<u64>,
+}
+
+// ── POST /internal/listings/by-sellers ─────────────────────────
+pub async fn by_sellers(
+    State(state): State<AppState>,
+    _internal: Internal,
+    Json(query): Json<SellersQuery>,
+) -> Result<Json<Page<ListingResponse>>> {
+    let paging = Paging::new(query.page, query.limit);
+    let (listings, total) = state
+        .repo
+        .listings_of_sellers(&query.seller_ids, paging)
+        .await?;
+    let data = listings.into_iter().map(Into::into).collect();
+    Ok(Json(Page::new(data, total, paging)))
 }

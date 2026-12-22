@@ -98,6 +98,8 @@ fn router(state: AppState) -> Router {
         .route("/moderation/reports/:id/resolve", post(moderation::resolve))
         // ── Service to service ──────────────────────────────────
         .route("/internal/listings", get(internal::export))
+        .route("/internal/listings/by-sellers", post(internal::by_sellers))
+        .route("/internal/listings/:id/deal", get(internal::deal))
         .with_state(state)
 }
 
