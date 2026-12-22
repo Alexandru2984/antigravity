@@ -198,10 +198,29 @@ jobs:
           - payment-service
           - profile-service
           - feed-service
+          - chat-service
+          - notification-service
+          - review-service
+          - config-service
+          - analytics-service
+          - ml-service
+          - stream-processor
+          - admin-panel
+          - frontend
     steps:
       - uses: actions/checkout@v4
       - name: Build image to scan
-        run: docker build -t polymarket/${{ matrix.service }}:scan services/${{ matrix.service }}/
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          context="services/$SERVICE"
+          [ "$SERVICE" = frontend ] && context=frontend
+          # Maven Central and Docker Hub sometimes refuse shared runners for a while.
+          for attempt in 1 2 3; do
+            docker build -t "polymarket/$SERVICE:scan" "$context" && exit 0
+            sleep 60
+          done
+          exit 1
       - name: Trivy scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
