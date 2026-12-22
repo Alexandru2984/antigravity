@@ -470,9 +470,15 @@ impl Repo {
             .ok_or(AppError::NotFound)
     }
 
-    pub async fn increment_views(&self, id: ObjectId) -> Result<()> {
+    /// Counts a visit to a live listing, unless it is from the seller.
+    pub async fn count_view(&self, id: &str, viewer: Option<Uuid>) -> Result<()> {
+        let mut filter = live_filter();
+        filter.insert("_id", parse_id(id)?);
+        if let Some(viewer) = viewer {
+            filter.insert("seller_id", doc! { "$ne": uuid_bson(viewer) });
+        }
         self.listings
-            .update_one(doc! { "_id": id }, doc! { "$inc": { "views": 1_i64 } })
+            .update_one(filter, doc! { "$inc": { "views": 1_i64 } })
             .await?;
         Ok(())
     }

@@ -106,6 +106,13 @@ export class ProxyController {
     return this.proxyRequest(req, res, 'listings', 'listings');
   }
 
+  @Public()
+  @Post('listings/:id/view')
+  proxyListingView(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
+    const { id } = req.params as { id: string };
+    return this.proxyRequest(req, res, 'listings', `listings/${id}/view`);
+  }
+
   @Post('listings/*')
   proxyListingsPost(@Req() req: FastifyRequest, @Res() res: FastifyReply) {
     return this.proxyRequest(

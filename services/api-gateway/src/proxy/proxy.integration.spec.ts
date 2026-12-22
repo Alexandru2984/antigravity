@@ -241,6 +241,21 @@ describe('ProxyController against a live upstream', () => {
     expect(seen[0].url).toBe('/profiles?ids=a,b');
   });
 
+  it('counts visits of guests but keeps other writes for members', async () => {
+    const post = (path: string) => send(path, { method: 'POST' });
+    const id = '66f0c0ffee00112233445566';
+    expect((await post(`/api/v1/listings/${id}/view`)).status).toBe(201);
+    expect(seen[0]).toMatchObject({
+      method: 'POST',
+      url: `/listings/${id}/view`,
+    });
+    expect((await post(`/api/v1/listings/${id}/renew`)).status).toBe(401);
+    expect(
+      (await post(`/api/v1/listings/..%2Foffers/view`)).status,
+    ).toBeGreaterThanOrEqual(400);
+    expect(seen).toHaveLength(1);
+  });
+
   it('opens flags to everybody but lets only admins change them', async () => {
     expect((await send('/api/v1/flags')).status).toBe(201);
     expect(seen[0].url).toBe('/config/flags');

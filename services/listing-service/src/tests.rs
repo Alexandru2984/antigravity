@@ -491,11 +491,12 @@ async fn views_ignore_the_owner() {
     let app = App::start().await;
     let seller = User::new();
     let path = format!("/listings/{}", app.publish(seller, json!({})).await);
-    app.get(Some(seller), &path).await;
-    app.get(None, &path).await;
-    app.get(Some(User::new()), &path).await;
-    app.notifications().await;
-    assert_eq!(app.get(Some(seller), &path).await["views"], 2);
+    let view = format!("{path}/view");
+    for viewer in [Some(seller), None, Some(User::new())] {
+        app.get(viewer, &path).await;
+        assert_eq!(app.call(viewer, Method::POST, &view, None).await.0, 204);
+    }
+    assert_eq!(app.get(None, &path).await["views"], 2);
     app.stop().await;
 }
 

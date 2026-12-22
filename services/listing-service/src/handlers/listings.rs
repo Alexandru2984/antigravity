@@ -90,22 +90,21 @@ async fn notify_saved_searches(state: &AppState, listing: &Listing) -> Result<()
 // ── GET /listings/:id ──────────────────────────────────────────
 pub async fn get_by_id(
     State(state): State<AppState>,
-    MaybeCaller(caller): MaybeCaller,
     Path(id): Path<String>,
 ) -> Result<Json<ListingResponse>> {
-    let listing = state.repo.find_listing(&id).await?;
+    Ok(Json(state.repo.find_listing(&id).await?.into()))
+}
 
-    let is_owner = caller.is_some_and(|caller| caller.id == listing.seller_id);
-    if let (true, false, Some(id)) = (listing.is_live(), is_owner, listing.id) {
-        let repo = state.repo.clone();
-        state.tasks.spawn(async move {
-            if let Err(error) = repo.increment_views(id).await {
-                tracing::warn!(%error, "view was not counted");
-            }
-        });
-    }
-
-    Ok(Json(listing.into()))
+// ── POST /listings/:id/view ────────────────────────────────────
+// Reading a listing is not a visit: crawlers and preloading do that too.
+pub async fn view(
+    State(state): State<AppState>,
+    MaybeCaller(caller): MaybeCaller,
+    Path(id): Path<String>,
+) -> Result<StatusCode> {
+    let viewer = caller.map(|caller| caller.id);
+    state.repo.count_view(&id, viewer).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ── GET /listings/:id/similar ──────────────────────────────────

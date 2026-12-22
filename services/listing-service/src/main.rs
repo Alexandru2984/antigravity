@@ -78,6 +78,7 @@ fn router(state: AppState) -> Router {
                 .delete(listings::delete),
         )
         .route("/listings/:id/similar", get(listings::similar))
+        .route("/listings/:id/view", post(listings::view))
         .route("/listings/:id/mark-sold", post(listings::mark_sold))
         .route("/listings/:id/renew", post(listings::renew))
         .route("/listings/:id/report", post(listings::report))
