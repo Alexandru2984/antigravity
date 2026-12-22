@@ -1,350 +1,129 @@
 # PolyMarket
 
-> **Architecture B — Max Polyglot** | 17 microservices + frontend | 16 languages | 9 databases
+A classifieds marketplace built as a set of small services in many languages. People publish
+listings, search, chat, make offers, review each other and get notified live. The interface is
+in Romanian.
 
-A full-featured marketplace platform (OLX-like) with realtime notifications, event streaming, payments, analytics, ML recommendations, and an admin panel — built as a polyglot microservices suite.
+## What it does
 
----
+- **Listings**: category fields, up to 12 pictures, price history, price suggestions from
+  comparable listings, renewal after 30 days
+- **Search**: typo tolerant, suggestions while typing, filters with counts, distance, saved
+  searches that announce new matches
+- **People**: public profiles, following, favourites, private live chat with read receipts and
+  blocking, offers, reviews after an agreed deal
+- **Payments**: Stripe Checkout, confirmed by signed webhooks
+- **Accounts**: sessions per device, password change, erasure across all services
+- **Moderation**: reports, account suspension, a site-wide message, statistics
+- **Site**: server rendered, responsive, dark mode, installable, structured data and sitemap
+- **Polyglot lab**: one draft listing passes through 17 nodes in 17 languages (`/laborator`)
 
-## 🗺️ Architecture Overview
+## Architecture
 
 ```
-                          ┌──────────────────────────┐
-                          │    Nginx Reverse Proxy    │
-                          │   :80 / :443 (SSL/TLS)   │
-                          └────────────┬─────────────┘
-                                       │
-                  ┌────────────────────┼────────────────────┐
-                  ▼                    ▼                    ▼
-        Frontend (Next.js)    API Gateway (NestJS)   Admin Panel (Rails)
-           :3000                  :4000                 :4016
-                                   │
-     ┌─────────────────────────────┼──────────────────────────────┐
-     │                   APPLICATION SERVICES                     │
-     ├────────────────────────────────────────────────────────────┤
-     │ auth-service        Elixir / Phoenix      :4001  (JWT)     │
-     │ listing-service     Rust / Axum           :4002  (MongoDB) │
-     │ search-service      Java / Spring Boot    :4003  (OpenSrch)│
-     │ image-service       C++ / Drogon          :4004  (MinIO)   │
-     │ notification-svc    Elixir / Phoenix Ch.  :4005  (WS)      │
-     │ payment-service     C# / ASP.NET Core     :4006  (Stripe)  │
-     │ profile-service     Kotlin / Ktor         :4007  (Postgres)│
-     │ feed-service        Go / chi              :4008  (Redis)   │
-     │ review-service      PHP / Laravel         :4009  (Postgres)│
-     │ analytics-service   Python / FastAPI      :4010  (ClickH.) │
-     │ chat-service        Elixir / Phoenix      :4011  (WS)      │
-     │ ml-service          Python / FastAPI      :4012  (Neo4j)   │
-     │ stream-processor    Scala / Akka Streams  :4013  (ClickH.) │
-     │ config-service      F# / Giraffe          :4014  (Postgres)│
-     │ contract-validator  Haskell / Servant     :4035  (stateless)│
-     │ admin-panel         Ruby / Rails          :4016  (Postgres)│
-     └────────────────────────────────────────────────────────────┘
-                                   │
-              ★ KAFKA EVENT SPINE ★
-              (listings · payments · users · analytics · notifs)
-
-   SHARED PERF LIB: Zig + C → .so (FFI) + .wasm (browser)
+            Browser
+               │ HTTPS, WebSocket
+             Nginx ─────────────── only published ports
+      ┌────────┼───────────────┐
+   Next.js  API gateway   chat / notifications (WebSocket)
+               │  verifies the JWT, attaches identity + internal token
+   ┌───────────┴──────────── services ─────────────┐
+   └──────── Kafka ──── events between services ───┘
 ```
 
----
+| Service | Built with | Stores data in |
+|---|---|---|
+| `frontend` | TypeScript, Next.js | – |
+| `api-gateway` | TypeScript, NestJS | – |
+| `auth-service` | Elixir, Phoenix | PostgreSQL, Redis |
+| `listing-service` | Rust, Axum | MongoDB |
+| `search-service` | Java, Spring Boot | OpenSearch |
+| `image-service` | C++, Drogon, libvips | MinIO |
+| `chat-service`, `notification-service` | Elixir, Phoenix Channels | PostgreSQL |
+| `payment-service` | C#, ASP.NET Core | PostgreSQL |
+| `profile-service` | Kotlin, Ktor | PostgreSQL |
+| `feed-service` | Go, chi | Redis |
+| `review-service` | PHP, Laravel | MySQL |
+| `analytics-service` | Python, FastAPI | ClickHouse (reads) |
+| `stream-processor` | Scala, Pekko Streams | ClickHouse (writes) |
+| `ml-service` | Python, FastAPI | Neo4j |
+| `config-service` | F#, Giraffe | PostgreSQL |
+| `admin-panel` | Ruby, Rails | read only, not published |
+| `contract-validator` | Haskell, Servant | – |
 
-## 🌐 Languages & Frameworks
+The other nodes of the lab: Prolog, Clojure, Nim, Julia, R, COBOL, x86-64 assembly, Zig,
+Brainfuck, Odin, PHP, Swift, Scala, Lua and Elixir. Switch them off with
+`POLYGLOT_MESH_ENABLED=false`.
 
-| # | Language | Service | Framework |
-|---|----------|---------|-----------|
-| 1 | **TypeScript** | api-gateway | NestJS |
-| 2 | **TypeScript** | frontend | Next.js |
-| 3 | **Elixir** | auth-service | Phoenix |
-| 4 | **Elixir** | notification-service | Phoenix Channels |
-| 5 | **Elixir** | chat-service | Phoenix |
-| 6 | **Rust** | listing-service | Axum |
-| 7 | **Java** | search-service | Spring Boot |
-| 8 | **C++** | image-service | Drogon + CMake |
-| 9 | **C#** | payment-service | ASP.NET Core |
-| 10 | **Kotlin** | profile-service | Ktor |
-| 11 | **Go** | feed-service | chi |
-| 12 | **PHP** | review-service | Laravel |
-| 13 | **Python** | analytics-service | FastAPI |
-| 14 | **Python** | ml-service | FastAPI |
-| 15 | **Scala** | stream-processor | Akka Streams |
-| 16 | **F#** | config-service | Giraffe |
-| 17 | **Haskell** | contract-validator | Servant |
-| 18 | **Ruby** | admin-panel | Rails |
-| 19 | **Zig** | perf-lib (shared) | — |
-| 20 | **C** | perf-lib (shared) | — |
+## Run it
 
----
+Needs Docker with Compose v2, about 16 GB of free memory and `make`.
 
-## ⚡ Quick Start
-
-### Prerequisites
 ```bash
-docker --version        # >= 24.x
-docker compose version  # >= 2.x
-make --version
-```
-
-### 1. Clone & Setup
-```bash
-git clone https://github.com/youruser/polymarket
-cd polymarket
-cp .env.example .env
-# Edit .env — every required secret must be unique and production-safe
-```
-
-### 2. Generate JWT Keys (one-time)
-```bash
-mkdir -p infra/keys
-openssl genrsa -out infra/keys/jwt_private.pem 4096
-openssl rsa -in infra/keys/jwt_private.pem -pubout -out infra/keys/jwt_public.pem
-```
-
-### 3. Start Everything
-```bash
+cp .env.example .env      # fill in every value; the script refuses placeholders
+mkdir -p infra/nginx/ssl  # fullchain.pem and privkey.pem, for example from mkcert
 POLYMARKET_SEED_CONFIRM=add-demo-data make quickstart
 ```
 
-This will:
-1. Start all 9 databases + Kafka + Zookeeper + MinIO
-2. Start observability stack (Prometheus, Grafana, Loki, Jaeger, OTEL Collector)
-3. Initialize DB schemas, Kafka topics, MinIO buckets
-4. Reset and seed demo data (users, listings, categories)
-
-### 4. Start Services
-```bash
-make dev           # starts all 17 application containers + frontend
-```
-
-Deployment and local orchestration use the split Compose files under `infra/`.
-Do not use a root-level monolithic `docker-compose.yml`; it is intentionally
-not part of the project entrypoints.
-
-For direct Compose usage, use the combined infra + services stack:
-```bash
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.services.yml up -d
-```
-
-### 5. Or Start Frontend Separately
-```bash
-cd frontend && npm install && npm run dev
-```
-
----
-
-## 🌍 Service Endpoints (Local Dev)
-
-The canonical Compose stack publishes only Nginx on the host. Application and
-database ports are internal Docker-network ports and should be reached through
-the API gateway or with `docker compose exec`/one-off debugging commands.
-
-| Surface | URL | Notes |
-|---|---|---|
-| **Public HTTP** | http://localhost | Redirects to HTTPS except health |
-| **Public HTTPS** | https://localhost | Main Nginx entry point |
-| **Nginx Health** | http://localhost/health | Edge health check |
-| **API Health** | http://localhost/api/health | Gateway health through Nginx |
-
-### Infrastructure UIs
-
-Infrastructure UIs are not published by the canonical application stack. Expose
-them intentionally for local debugging only, or access them through a private
-tunnel/VPN on production hosts.
-
----
-
-## 🗄️ Database Map
-
-| Database | Port | Used by | Why |
-|---|---|---|---|
-| **PostgreSQL** | 5432 | auth, payment, profile, chat, config, admin, review | ACID for financial/user data |
-| **MongoDB** | 27017 | listing-service | Flexible schema per listing category |
-| **Redis** | 6379 | gateway, auth, notification, feed | Cache, sessions, pub/sub |
-| **ClickHouse** | 8123 / 9000 | analytics, stream-processor | OLAP, high-speed event ingestion |
-| **OpenSearch** | 9200 | search-service | Full-text + geo + faceted search |
-| **Neo4j** | 7687 | ml-service | Recommendation graph |
-| **Kafka** | 9092 | Event spine (all producers/consumers) | Async event streaming |
-| **Zookeeper** | 2181 | Kafka | Kafka coordination |
-| **MinIO** | 9000 | image-service | S3-compatible object storage |
-
----
-
-## 📦 Repo Structure
-
-```
-polymarket/
-├── .github/workflows/          # CI/CD (15 language-specific + security scan)
-│   ├── ci-auth.yml
-│   ├── ci-feed.yml
-│   ├── ci-frontend.yml
-│   ├── ci-fsharp-haskell.yml
-│   ├── ci-gateway.yml
-│   ├── ci-image.yml
-│   ├── ci-listing.yml
-│   ├── ci-payment.yml
-│   ├── ci-perf-lib.yml
-│   ├── ci-profile.yml
-│   ├── ci-python.yml            # analytics + ml
-│   ├── ci-review.yml
-│   ├── ci-ruby.yml
-│   ├── ci-scala.yml
-│   ├── ci-search.yml
-│   └── security-scan.yml        # Trivy + Semgrep + Gitleaks
-├── services/                    # 17 microservices
-│   ├── api-gateway/             # TypeScript / NestJS
-│   ├── auth-service/            # Elixir / Phoenix
-│   ├── listing-service/         # Rust / Axum
-│   ├── search-service/          # Java / Spring Boot
-│   ├── image-service/           # C++ / Drogon (CMake)
-│   ├── notification-service/    # Elixir / Phoenix Channels
-│   ├── payment-service/         # C# / ASP.NET Core
-│   ├── profile-service/         # Kotlin / Ktor (Gradle)
-│   ├── feed-service/            # Go / chi
-│   ├── review-service/          # PHP / Laravel
-│   ├── analytics-service/       # Python / FastAPI
-│   ├── ml-service/              # Python / FastAPI
-│   ├── stream-processor/        # Scala / Akka Streams (SBT)
-│   ├── config-service/          # F# / Giraffe
-│   ├── contract-validator/      # Haskell / Servant
-│   ├── admin-panel/             # Ruby / Rails
-│   └── chat-service/            # Elixir / Phoenix
-├── frontend/                    # Next.js + TypeScript
-│   ├── src/
-│   │   ├── app/                 # Pages (layout, home, search)
-│   │   ├── lib/                 # API client, utils
-│   │   └── store/               # State management (auth)
-│   ├── packages/                # Shared frontend packages
-│   ├── apps/                    # Multi-app workspace
-│   ├── Dockerfile
-│   └── package.json
-├── libs/
-│   └── perf-lib/                # Zig + C → .so (native) + .wasm (browser)
-│       ├── build.zig
-│       └── src/
-│           ├── main.zig
-│           ├── compress.c
-│           └── wasm_exports.zig
-├── infra/
-│   ├── docker-compose.yml       # All DBs + Kafka + MinIO (infrastructure)
-│   ├── docker-compose.obs.yml   # Prometheus + Grafana + Loki + Jaeger + OTEL
-│   ├── docker-compose.services.yml  # App services + public edge + mesh workers
-│   ├── nginx/
-│   │   └── nginx.conf           # Reverse proxy + SSL + rate limiting
-│   ├── db/
-│   │   ├── postgres/init.sql
-│   │   ├── mongo/init.js
-│   │   ├── mysql/init.sql
-│   │   ├── clickhouse/init.sql
-│   │   ├── clickhouse-init.sql
-│   │   ├── timescale/init.sql
-│   │   ├── migrations/
-│   │   └── wait-for-dbs.sh
-│   ├── kafka/topics.sh
-│   ├── prometheus/prometheus.yml
-│   ├── otel/otel-collector-config.yml
-│   ├── loki/local-config.yaml
-│   └── promtail/promtail-config.yml
-├── contracts/
-│   ├── openapi/                 # OpenAPI 3.1 specs
-│   │   ├── auth-service.yml
-│   │   └── listing-service.yml
-│   └── proto/                   # Protobuf definitions
-│       └── listing.proto
-├── scripts/
-│   ├── deploy.sh                # Production deployment
-│   ├── health-check.sh          # Service health verification
-│   └── seed.sh                  # Demo data seeding
-├── docs/
-│   ├── adr/                     # Architecture Decision Records
-│   └── runbooks/                # Operational runbooks
-├── .env.example                 # All env vars template
-├── Makefile                     # Dev commands (make help)
-└── .gitignore
-```
-
----
-
-## 🧪 Testing
+`quickstart` creates the JWT key pair in `infra/keys/` when it is missing, builds and starts
+everything, then adds demo accounts and listings through the public API. Without demo data, run
+`bash scripts/deploy.sh`. The site answers on `https://localhost`, bound to loopback unless
+`NGINX_BIND` says otherwise.
 
 ```bash
-make test          # unit tests — all services
-make test-e2e      # end-to-end Playwright tests
-make lint          # lint all services
-make test-auth-service   # test a specific service
-make lint-listing-service  # lint a specific service
+make admin EMAIL=you@example.com   # make a registered account an administrator
+bash scripts/health-check.sh       # state of every container
+make help                          # everything else
 ```
 
----
+Stripe needs `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; the webhook address is
+`/api/v1/payments/webhook`. Without them the rest of the site works and payments are refused.
 
-## 🔧 Makefile Commands
+### Frontend only
 
 ```bash
-make help          # show all available commands
-POLYMARKET_SEED_CONFIRM=add-demo-data make quickstart  # full demo setup: up + init + destructive seed
-make up            # start infrastructure (DBs, Kafka, MinIO)
-make up-obs        # start observability stack
-make up-all        # start everything (infra + observability)
-make dev           # start all app services
-make dev-auth-service  # start a single service
-make build         # build all Docker images
-make perf-lib      # build Zig perf-lib (.so + .wasm)
-make frontend      # start Next.js dev server
-make status        # show health of running services
-make clean         # remove all build artifacts
-make down          # stop all containers
-make down-all      # stop + remove volumes (DESTRUCTIVE)
+cd frontend && npm ci
+API_URL=http://localhost:4000 npm run dev
 ```
 
----
-
-## 🔐 Security
-
-- **JWT RS256** (asymmetric) — private key only in auth-service
-- **Refresh token rotation** (one-time use, stored in Redis)
-- **All secrets via env vars** — NEVER committed to git
-- **CI security scanning**: Trivy + Semgrep + Gitleaks on every PR
-- **Internal service communication** on private Docker network (not exposed)
-- **Nginx reverse proxy** with SSL/TLS, rate limiting, security headers
-- **Admin panel** restricted to private network IPs only
-- **CORS** configured via `FRONTEND_URL` env var
-
----
-
-## 🚀 Production Deploy
+## Tests
 
 ```bash
-bash scripts/deploy.sh
+make test                   # every service; needs their toolchains and databases
+make test-listing-service   # one service
+make test-e2e               # the site in a real browser, on top of a made-up API
 ```
 
-VPS requirements: **48 GB RAM**, Docker with Compose V2+.
+`frontend/e2e/live.spec.ts` follows two people from sign-up to review on a running installation:
 
-Features:
-- Automatic JWT key generation if not present
-- Health check verification after deployment
-- SSL/TLS via Nginx (`infra/nginx/ssl/`)
+```bash
+cd frontend && PLAYWRIGHT_BASE_URL=https://localhost npx playwright test live.spec.ts
+```
 
----
+It creates accounts and a listing, then deletes the accounts. Each service also has its own
+workflow in `.github/workflows/`, next to dependency, secret and static analysis scans.
 
-## 📊 Phase Plan
+## Security
 
-| Phase | Focus | Status |
-|---|---|---|
-| **Phase 0** | Infrastructure skeleton (DBs, Kafka, Docker, CI, Nginx) | ✅ Done |
-| **Phase 1** | MVP: auth + listings + search + images + gateway + payments + frontend | 🔄 In Progress |
-| **Phase 2** | Feed (Go) + Reviews (PHP) + Analytics (Python) + Chat (Elixir) | ⏳ |
-| **Phase 3** | ML (Python+Neo4j) + Stream Processor (Scala) + Config (F#) + Validator (Haskell) | ⏳ |
-| **Phase 4** | Admin panel (Ruby) + Production hardening + Load testing | ⏳ |
+- Only Nginx is published. Containers run unprivileged, without capabilities, mostly read-only.
+- Access tokens are RS256 and short lived. Refresh tokens rotate, are stored hashed, and reuse
+  signs the session out.
+- The gateway drops identity headers sent by clients and proves itself to services with
+  `INTERNAL_SERVICE_TOKEN`.
+- Pictures are re-encoded, which removes location and camera data.
+- Secrets live in `.env` or, encrypted with SOPS, in `deploy/secrets/`.
 
----
+The last audit, with what is still open, is in [`docs/audits/`](docs/audits/).
 
-## 📚 Documentation
+## Layout
 
-- [`contracts/openapi/`](contracts/openapi/) — OpenAPI 3.1 specifications (auth, listing)
-- [`contracts/proto/`](contracts/proto/) — Protobuf definitions (listing)
-- [`docs/adr/`](docs/adr/) — Architecture Decision Records
-- [`docs/runbooks/`](docs/runbooks/) — Operational runbooks
+```
+frontend/    site                       contracts/  OpenAPI and Protobuf
+services/    one folder per service     deploy/     Kubernetes chart, backups, schemas, secrets
+infra/       Compose files, Nginx, DBs  scripts/    deploy, health check, seed, tests
+libs/        perf-lib (Zig, C, WASM), an experiment that no service uses yet
+```
 
----
+## License
 
-## 📄 License
-
-This project is for educational purposes — demonstrating polyglot microservice architecture.
+Made for learning; no licence is granted yet.
