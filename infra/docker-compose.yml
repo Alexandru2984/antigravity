@@ -62,6 +62,9 @@ services:
     container_name: polymarket-mongo
     restart: unless-stopped
     mem_limit: 512m
+    # Docker's default of 1024 aborts mongod once enough collections are open.
+    ulimits:
+      nofile: 64000
     environment:
       MONGO_INITDB_ROOT_USERNAME: polymarket
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?MONGO_PASSWORD is required}

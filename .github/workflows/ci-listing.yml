@@ -21,6 +21,7 @@ jobs:
           MONGO_INITDB_ROOT_USERNAME: polymarket
           MONGO_INITDB_ROOT_PASSWORD: test
         ports: ['27017:27017']
+        options: --ulimit nofile=64000:64000
 
     steps:
       - uses: actions/checkout@v4
