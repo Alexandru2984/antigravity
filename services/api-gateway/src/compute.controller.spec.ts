@@ -133,6 +133,31 @@ describe('ComputeController', () => {
     return mockedAxios.post.mock.calls.find((call) => call[0] === url)?.[1];
   }
 
+  it('compares the price with what live ads cost', async () => {
+    answer({
+      'http://listing.test/listings': {
+        data: [{ price: 100_000 }, { price: 130_050 }],
+      },
+    });
+    await controller.executeTransaction(authenticatedRequest(), ad);
+
+    expect(mockedAxios.get.mock.calls[0]).toEqual([
+      'http://listing.test/listings',
+      expect.objectContaining({
+        params: {
+          category: 'electronics',
+          currency: 'RON',
+          min_price: 1,
+          limit: 100,
+        },
+      }),
+    ]);
+    expect(sentTo('http://julia.test')).toEqual({
+      price: 1200,
+      comparables: [1000, 1300.5],
+    });
+  });
+
   it('collects what the nodes say without saving anything', async () => {
     answer({
       'http://contract-validator.test/validate': { valid: true, errors: [] },

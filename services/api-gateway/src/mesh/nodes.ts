@@ -11,6 +11,8 @@ export interface Draft {
   location: string;
   seller_id: string;
   imageCount: number;
+  /** What live ads in the same category cost, in the same currency. */
+  marketPrices: number[];
 }
 
 export type NodeData = Record<string, unknown>;
@@ -96,21 +98,18 @@ export const NODES: MeshNode[] = [
   {
     name: 'Julia-Stats',
     language: 'Julia',
-    description: 'Compares the price with others',
+    description: 'Compares the price with live ads of the same kind',
     env: 'JULIA_SERVICE_URL',
     url: 'http://julia-service:4054',
-    call: ({ price }) => ({
+    call: ({ price, marketPrices }) => ({
       path: '',
-      body: {
-        price,
-        comparables: [0.9, 1.15, 0.85, 1.05].map((x) => Math.round(price * x)),
-      },
+      body: { price, comparables: marketPrices },
     }),
   },
   {
     name: 'R-Regression',
     language: 'R',
-    description: 'Forecasts the price in 45 days',
+    description: 'Fits a line through a price drop of 3% a month',
     env: 'R_SERVICE_URL',
     url: 'http://r-service:4060',
     call: ({ price }) => ({ path: `/forecast?price=${price}` }),

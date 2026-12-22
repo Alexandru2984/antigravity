@@ -15,7 +15,13 @@ end
 function analyze_price(price::Float64, comparables)
     samples = numeric_vector(comparables)
     if length(samples) < 2
-        samples = [price * 0.85, price * 0.95, price * 1.05, price * 1.15]
+        return Dict(
+            "status" => "ok",
+            "service" => "julia-stats",
+            "price" => round(price, digits = 2),
+            "comparables_count" => length(samples),
+            "outlier" => false,
+        )
     end
 
     sample_mean = mean(samples)

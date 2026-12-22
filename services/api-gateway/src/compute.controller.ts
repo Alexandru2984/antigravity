@@ -105,9 +105,14 @@ export class ComputeController {
       location: body.location || 'Bucuresti',
       seller_id: sellerId,
       imageCount: body.imageIds?.length ?? 0,
+      marketPrices: [],
     };
 
     const startedAt = Date.now();
+    draft.marketPrices = await this.marketPrices(
+      draft.category,
+      body.currency || 'RON',
+    );
     const reports: (NodeReport | PersistReport)[] = await Promise.all(
       NODES.map((node) => ask(node, draft)),
     );
@@ -140,6 +145,29 @@ export class ComputeController {
     );
   }
 
+  /** Prices of live ads to compare with. The analysis can do without them. */
+  private async marketPrices(
+    category: string,
+    currency: string,
+  ): Promise<number[]> {
+    try {
+      const { data } = await axios.get<{ data: { price: number }[] }>(
+        `${this.listingServiceUrl()}/listings`,
+        {
+          params: { category, currency, min_price: 1, limit: 100 },
+          timeout: 1500,
+        },
+      );
+      return data.data.map(({ price }) => price / 100);
+    } catch {
+      return [];
+    }
+  }
+
+  private listingServiceUrl(): string {
+    return process.env.LISTING_SERVICE_URL || 'http://listing-service:4002';
+  }
+
   /** Saves the ad through listing-service, which applies its usual checks. */
   private async persist(
     body: MeshTransactionRequest,
@@ -162,7 +190,7 @@ export class ComputeController {
 
     try {
       const { data } = await axios.post<{ id: string }>(
-        `${process.env.LISTING_SERVICE_URL || 'http://listing-service:4002'}/listings`,
+        `${this.listingServiceUrl()}/listings`,
         {
           title: draft.title,
           description: draft.description,
