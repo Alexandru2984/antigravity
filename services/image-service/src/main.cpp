@@ -1,46 +1,12 @@
+#include <curl/curl.h>
 #include <drogon/drogon.h>
-#include "ImageController.h"
-#include <cstdlib>
 #include <vips/vips8>
 
+#include "Config.h"
+
 namespace {
-constexpr long kDefaultMaxUploadMb = 10;
-constexpr int kDefaultHttpPort = 4004;
 constexpr const char *kUploadTempPath = "/tmp/drogon-uploads";
-
-int configuredHttpPort() {
-    const char *raw = std::getenv("HTTP_PORT");
-    if (raw == nullptr || raw[0] == '\0') {
-        return kDefaultHttpPort;
-    }
-
-    char *end = nullptr;
-    const long port = std::strtol(raw, &end, 10);
-    if (*end != '\0' || port < 1 || port > 65535) {
-        LOG_WARN << "Invalid HTTP_PORT=" << raw
-                 << ", falling back to " << kDefaultHttpPort;
-        return kDefaultHttpPort;
-    }
-
-    return static_cast<int>(port);
-}
-
-size_t configuredMaxRequestBodyBytes() {
-    const char *raw = std::getenv("MAX_UPLOAD_SIZE_MB");
-    if (raw == nullptr || raw[0] == '\0') {
-        return kDefaultMaxUploadMb * 1024 * 1024;
-    }
-
-    char *end = nullptr;
-    const long megabytes = std::strtol(raw, &end, 10);
-    if (*end != '\0' || megabytes < 1 || megabytes > 50) {
-        LOG_WARN << "Invalid MAX_UPLOAD_SIZE_MB=" << raw
-                 << ", falling back to " << kDefaultMaxUploadMb << " MB";
-        return kDefaultMaxUploadMb * 1024 * 1024;
-    }
-
-    return static_cast<size_t>(megabytes) * 1024 * 1024;
-}
+constexpr size_t kMultipartOverhead = 64 * 1024;
 }
 
 int main(int argc, char **argv) {
@@ -51,16 +17,24 @@ int main(int argc, char **argv) {
         LOG_ERROR << "Failed to initialize libvips";
         return 1;
     }
+    // Uploads are hostile: keep to the decoders libvips considers robust.
+    vips_block_untrusted_set(TRUE);
+    vips_concurrency_set(2);
+    vips_cache_set_max(0);
+    curl_global_init(CURL_GLOBAL_DEFAULT);
 
-    const auto port = configuredHttpPort();
-    const auto maxRequestBodyBytes = configuredMaxRequestBodyBytes();
+    const auto port = static_cast<uint16_t>(envLong("HTTP_PORT", 4004, 1, 65535));
+    const auto maxBody = maxUploadBytes() + kMultipartOverhead;
     LOG_INFO << "Starting image-service on port " << port;
     drogon::app()
-        .setClientMaxBodySize(maxRequestBodyBytes)
-        .setClientMaxMemoryBodySize(maxRequestBodyBytes)
+        .setClientMaxBodySize(maxBody)
+        .setClientMaxMemoryBodySize(maxBody)
         .setUploadPath(kUploadTempPath)
+        // Handlers block on storage; one slow upload must not stall downloads.
+        .setThreadNum(4)
         .addListener("0.0.0.0", port)
         .run();
     vips_shutdown();
+    curl_global_cleanup();
     return 0;
 }

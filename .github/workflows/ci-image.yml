@@ -21,7 +21,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build g++ pkg-config \
             libssl-dev libjsoncpp-dev uuid-dev zlib1g-dev libc-ares-dev \
-            libvips-dev librdkafka-dev libcurl4-openssl-dev clang-tidy
+            libvips-dev libcurl4-openssl-dev clang-tidy
 
       - name: Cache Drogon v1.9.6
         id: cache-drogon
@@ -58,7 +58,7 @@ jobs:
         run: cd services/image-service && cmake --build build --parallel "$(nproc)"
 
       - name: Run tests
-        run: cd services/image-service && test -x ./build/image-service
+        run: cd services/image-service && ctest --test-dir build --output-on-failure
 
   docker:
     name: Build Docker Image

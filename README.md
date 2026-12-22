@@ -239,7 +239,6 @@ polymarket/
 │   │   ├── migrations/
 │   │   └── wait-for-dbs.sh
 │   ├── kafka/topics.sh
-│   ├── minio/init.sh
 │   ├── prometheus/prometheus.yml
 │   ├── otel/otel-collector-config.yml
 │   ├── loki/local-config.yaml

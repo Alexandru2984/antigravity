@@ -186,7 +186,8 @@ services:
       OPENSEARCH_PASSWORD: ${OPENSEARCH_INITIAL_ADMIN_PASSWORD:?OPENSEARCH_INITIAL_ADMIN_PASSWORD is required}
       OPENSEARCH_SSL_TRUST_ALL: "true"
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,prometheus
+      LISTING_SERVICE_URL: http://listing-service:4002
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
     networks:
       - polymarket
     depends_on:
@@ -213,12 +214,10 @@ services:
       - "4004"
     environment:
       HTTP_PORT: 4004
-      MINIO_ENDPOINT: minio:9000
+      MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
       MINIO_BUCKET_IMAGES: listings-images
-      MINIO_BUCKET_AVATARS: avatars
-      KAFKA_BROKERS: kafka:29092
       MAX_UPLOAD_SIZE_MB: 10
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
       IMAGE_PUBLIC_PATH_PREFIX: ${IMAGE_PUBLIC_PATH_PREFIX:-/api/v1/images}
@@ -226,8 +225,6 @@ services:
       - polymarket
     depends_on:
       minio:
-        condition: service_healthy
-      kafka:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- \"http://127.0.0.1:$${HTTP_PORT:-4004}/health\" || exit 1"]

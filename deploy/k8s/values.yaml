@@ -175,7 +175,7 @@ databases:
     readyDelay: 10
   minio:
     enabled: true
-    image: minio/minio:RELEASE.2024-05-10T01-41-38Z
+    image: cgr.dev/chainguard/minio@sha256:bfa661bc333439608b9b8c84e97db9c9129345c03f200de971f75ab80f97f01b
     dataPath: /data
     pvcSize: 3Gi
     memLimit: 512Mi
@@ -348,6 +348,7 @@ services:
     memLimit: 720Mi
     envSecret:
       - { name: OPENSEARCH_INITIAL_ADMIN_PASSWORD, key: OPENSEARCH_INITIAL_ADMIN_PASSWORD }
+      - { name: INTERNAL_SERVICE_TOKEN, key: INTERNAL_SERVICE_TOKEN }
     env:
       - { name: PORT, value: "4003" }
       - { name: SPRING_PROFILES_ACTIVE, value: prod }
@@ -356,7 +357,7 @@ services:
       - { name: OPENSEARCH_PASSWORD, value: "$(OPENSEARCH_INITIAL_ADMIN_PASSWORD)" }
       - { name: OPENSEARCH_SSL_TRUST_ALL, value: "true" }
       - { name: SPRING_KAFKA_BOOTSTRAP_SERVERS, value: "kafka:29092" }
-      - { name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE, value: "health,info,prometheus" }
+      - { name: LISTING_SERVICE_URL, value: "http://listing-service:4002" }
   image-service:
     enabled: true
     image: docker.io/library/infra-image-service:latest
@@ -370,10 +371,8 @@ services:
       - { name: IMAGE_PUBLIC_PATH_PREFIX, key: IMAGE_PUBLIC_PATH_PREFIX }
     env:
       - { name: HTTP_PORT, value: "4004" }
-      - { name: MINIO_ENDPOINT, value: "minio:9000" }
+      - { name: MINIO_ENDPOINT, value: "http://minio:9000" }
       - { name: MINIO_BUCKET_IMAGES, value: listings-images }
-      - { name: MINIO_BUCKET_AVATARS, value: avatars }
-      - { name: KAFKA_BROKERS, value: "kafka:29092" }
       - { name: MAX_UPLOAD_SIZE_MB, value: "10" }
   notification-service:
     enabled: true

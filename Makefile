@@ -1,7 +1,7 @@
 # PolyMarket Makefile
 # Architecture B — Max Polyglot | 18 services | 16 languages
 .PHONY: help up up-obs up-all down down-all logs build dev frontend test lint \
-        seed db-init kafka-init minio-init init quickstart test-e2e perf-lib \
+        seed db-init kafka-init init quickstart test-e2e perf-lib \
         clean pull ps status
 
 DOCKER_COMPOSE := docker compose
@@ -60,12 +60,7 @@ kafka-init: ## Create all Kafka topics
 	@bash infra/kafka/topics.sh
 	@echo "✅ Kafka topics created."
 
-minio-init: ## Create MinIO buckets
-	@echo "🪣  Creating MinIO buckets..."
-	@bash infra/minio/init.sh
-	@echo "✅ MinIO buckets created."
-
-init: db-init kafka-init minio-init ## Run all initialization steps
+init: db-init kafka-init ## Run all initialization steps
 
 seed: ## Reset and insert demo/test data (requires POLYMARKET_SEED_CONFIRM=reset-demo-data)
 	@echo "🌱 Seeding data..."
