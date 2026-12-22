@@ -66,6 +66,7 @@ fn router(state: AppState) -> Router {
         // ── Listings ────────────────────────────────────────────
         .route("/listings", get(listings::list).post(listings::create))
         .route("/listings/categories", get(listings::categories))
+        .route("/listings/price-guide", get(listings::price_guide))
         .route("/listings/mine", get(listings::mine))
         .route("/listings/mine/stats", get(listings::stats))
         .route("/listings/favorites", get(favorites::list))

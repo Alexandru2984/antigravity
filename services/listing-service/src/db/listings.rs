@@ -9,8 +9,8 @@ use super::{parse_id, uuid_bson, Repo};
 use crate::{
     error::{AppError, Result},
     models::{
-        Listing, ListingImage, ListingInput, ListingQuery, ListingStatus, Paging, PricePoint,
-        SellerStats, Sort,
+        Listing, ListingImage, ListingInput, ListingQuery, ListingStatus, Paging, PriceGuide,
+        PricePoint, SellerStats, Sort,
     },
 };
 
@@ -284,6 +284,48 @@ impl Repo {
             similar.push(bson::from_document(document).map_err(|e| AppError::Internal(e.into()))?);
         }
         Ok(similar)
+    }
+
+    /// What live listings like these are asking for: the quartiles of their
+    /// prices, or nothing when there are too few to say.
+    pub async fn price_guide(&self, query: &ListingQuery) -> Result<PriceGuide> {
+        const ENOUGH: i64 = 5;
+        let mut cursor = self
+            .listings
+            .aggregate([
+                doc! { "$match": public_filter(query)? },
+                doc! { "$group": {
+                    "_id": null,
+                    "count": { "$sum": 1_i64 },
+                    "quartiles": { "$percentile": {
+                        "input": "$price", "p": [0.25, 0.5, 0.75], "method": "approximate",
+                    } },
+                } },
+            ])
+            .await?;
+
+        let Some(row) = cursor.try_next().await? else {
+            return Ok(PriceGuide::default());
+        };
+        let count = row.get_i64("count").unwrap_or(0);
+        let quartiles: Vec<i64> = row
+            .get_array("quartiles")
+            .into_iter()
+            .flatten()
+            .filter_map(|price| price.as_f64().map(|price| price.round() as i64))
+            .collect();
+        Ok(match quartiles[..] {
+            [low, median, high] if count >= ENOUGH => PriceGuide {
+                count,
+                low: Some(low),
+                median: Some(median),
+                high: Some(high),
+            },
+            _ => PriceGuide {
+                count,
+                ..Default::default()
+            },
+        })
     }
 
     pub async fn category_counts(&self) -> Result<HashMap<String, i64>> {

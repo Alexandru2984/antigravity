@@ -435,6 +435,40 @@ async fn filters_and_sorts() {
 }
 
 #[tokio::test]
+async fn the_price_guide_needs_enough_comparable_listings() {
+    let app = App::start().await;
+    let seller = User::new();
+    for price in [0, 10_000, 20_000, 30_000, 40_000] {
+        app.publish(seller, json!({ "price": price })).await;
+    }
+    app.publish(seller, json!({ "price": 99, "currency": "EUR" }))
+        .await;
+    let path = "/listings/price-guide?category=sport&currency=RON";
+
+    let guide = app.get(None, path).await;
+    assert_eq!(guide["count"], 4);
+    assert_eq!(guide["median"], Value::Null);
+
+    app.publish(seller, json!({ "price": 50_000 })).await;
+    let guide = app.get(None, path).await;
+    assert_eq!(
+        guide,
+        json!({ "count": 5, "low": 20_000, "median": 30_000, "high": 40_000 })
+    );
+
+    let (status, _) = app
+        .call(
+            None,
+            Method::GET,
+            "/listings/price-guide?category=sport",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    app.stop().await;
+}
+
+#[tokio::test]
 async fn similar_listings_prefer_the_same_kind_and_price() {
     let app = App::start().await;
     let seller = User::new();

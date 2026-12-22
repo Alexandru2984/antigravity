@@ -322,6 +322,14 @@ pub struct ListingQuery {
     pub sort: Option<Sort>,
 }
 
+#[derive(Debug, Default, Serialize)]
+pub struct PriceGuide {
+    pub count: i64,
+    pub low: Option<i64>,
+    pub median: Option<i64>,
+    pub high: Option<i64>,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Paging {
     pub page: u64,

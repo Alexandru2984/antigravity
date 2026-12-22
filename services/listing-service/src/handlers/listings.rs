@@ -10,8 +10,8 @@ use crate::{
     error::{AppError, Result},
     extract::{Caller, MaybeCaller, ValidJson},
     models::{
-        Listing, ListingInput, ListingQuery, ListingResponse, Page, PageQuery, Paging, ReportInput,
-        SellerStats,
+        Listing, ListingInput, ListingQuery, ListingResponse, Page, PageQuery, Paging, PriceGuide,
+        ReportInput, SellerStats,
     },
     AppState,
 };
@@ -119,6 +119,26 @@ pub async fn similar(State(state): State<AppState>, Path(id): Path<String>) -> R
         .map(Into::into)
         .collect();
     Ok(Json(json!({ "data": similar })))
+}
+
+// ── GET /listings/price-guide ──────────────────────────────────
+pub async fn price_guide(
+    State(state): State<AppState>,
+    Query(query): Query<ListingQuery>,
+) -> Result<Json<PriceGuide>> {
+    if query.category.is_none() || query.currency.is_none() {
+        return Err(AppError::invalid("category and currency are required"));
+    }
+    let comparable = ListingQuery {
+        category: query.category,
+        subcategory: query.subcategory,
+        condition: query.condition,
+        currency: query.currency,
+        // What is given away says nothing about prices.
+        min_price: Some(1),
+        ..Default::default()
+    };
+    Ok(Json(state.repo.price_guide(&comparable).await?))
 }
 
 // ── GET /listings/mine ─────────────────────────────────────────
