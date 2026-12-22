@@ -8,8 +8,6 @@ pub struct Config {
     pub mongo_db: String,
     pub kafka_brokers: String,
     pub internal_service_token: String,
-    #[allow(dead_code)]
-    pub redis_url: String,
 }
 
 impl Config {
@@ -29,7 +27,6 @@ impl Config {
             mongo_db: get_env("MONGO_DB").unwrap_or("polymarket".into()),
             kafka_brokers: required_env(&get_env, "KAFKA_BROKERS")?,
             internal_service_token,
-            redis_url: get_env("REDIS_URL").unwrap_or("redis://localhost:6379".into()),
         })
     }
 }
@@ -82,6 +79,5 @@ mod tests {
         assert_eq!(config.port, 4002);
         assert_eq!(config.mongo_db, "polymarket");
         assert_eq!(config.kafka_brokers, "kafka:29092");
-        assert_eq!(config.redis_url, "redis://localhost:6379");
     }
 }

@@ -9,8 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 # Web framework
-axum = { version = "0.7", features = ["multipart", "macros"] }
-axum-extra = { version = "0.9", features = ["typed-header"] }
+axum = "0.7"
 tower = "0.4"
 tower-http = { version = "0.5", features = ["cors", "trace", "timeout", "request-id", "util"] }
 tokio = { version = "1", features = ["full"] }
@@ -38,14 +37,13 @@ uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 anyhow = "1"
 thiserror = "1"
-async-trait = "0.1"
 dotenvy = "0.15"
 futures = "0.3"
-
-# Note: Redis not used in listing-service (no caching layer needed at MVP)
+tokio-util = { version = "0.7", features = ["rt"] }
 
 [dev-dependencies]
-axum-test = "14"
+tower = { version = "0.4", features = ["util"] }
+http-body-util = "0.1"
 
 [profile.release]
 opt-level = 3

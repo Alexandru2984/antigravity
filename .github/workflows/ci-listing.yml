@@ -42,13 +42,11 @@ jobs:
         run: cd services/listing-service && cargo fmt -- --check
 
       - name: Clippy (lint)
-        run: cd services/listing-service && cargo clippy -- -D warnings
+        run: cd services/listing-service && cargo clippy --all-targets -- -D warnings
 
       - name: Run tests
         env:
-          MONGODB_URI: mongodb://polymarket:test@localhost:27017/polymarket_test?authSource=admin
-          REDIS_URL: redis://localhost:6379
-          KAFKA_BROKERS: localhost:9092
+          MONGODB_URI: mongodb://polymarket:test@localhost:27017/?authSource=admin
         run: cd services/listing-service && cargo test
 
       - name: Build release binary (dry run)

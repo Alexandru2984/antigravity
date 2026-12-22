@@ -24,8 +24,8 @@ components:
       properties:
         title:
           type: string
-          minLength: 3
-          maxLength: 200
+          minLength: 5
+          maxLength: 120
           example: "BMW Seria 3 2020, 150.000 km"
         description:
           type: string
@@ -39,8 +39,16 @@ components:
           type: string
           enum: [RON, EUR, USD]
           default: RON
+        negotiable:
+          type: boolean
+          default: false
+          description: Whether buyers may send offers
+        condition:
+          type: string
+          enum: [new, used, refurbished, damaged]
         category:
           type: string
+          description: Slug from GET /listings/categories
           example: "auto"
         subcategory:
           type: string
@@ -73,7 +81,8 @@ components:
           type: array
           items:
             type: string
-          description: Image IDs from image-service upload
+          maxItems: 12
+          description: Keys returned by the image upload (`<uuid>.webp`)
 
     Listing:
       type: object
@@ -89,10 +98,14 @@ components:
           type: integer
         currency:
           type: string
+        negotiable:
+          type: boolean
+        condition:
+          type: [string, "null"]
         category:
           type: string
         subcategory:
-          type: string
+          type: [string, "null"]
         seller_id:
           type: string
           format: uuid
@@ -110,9 +123,19 @@ components:
           type: object
         status:
           type: string
-          enum: [draft, active, sold, expired, deleted]
+          enum: [active, sold, expired]
         views:
           type: integer
+        favorites_count:
+          type: integer
+        price_history:
+          type: array
+          items:
+            type: object
+            properties:
+              price:    { type: integer }
+              currency: { type: string }
+              at:       { type: string, format: date-time }
         created_at:
           type: string
           format: date-time
@@ -143,10 +166,23 @@ paths:
       operationId: listListings
       parameters:
         - { name: page,     in: query, schema: { type: integer, default: 1 } }
-        - { name: limit,    in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: limit,    in: query, schema: { type: integer, default: 24, maximum: 100 } }
+        - { name: q,        in: query, schema: { type: string } }
         - { name: category, in: query, schema: { type: string } }
-        - { name: status,   in: query, schema: { type: string, default: active } }
+        - { name: subcategory, in: query, schema: { type: string } }
+        - { name: condition, in: query, schema: { type: string } }
+        - { name: currency, in: query, schema: { type: string }, description: "Defaults to RON when a price bound is given" }
+        - { name: min_price, in: query, schema: { type: integer } }
+        - { name: max_price, in: query, schema: { type: integer } }
+        - { name: county,   in: query, schema: { type: string } }
+        - { name: city,     in: query, schema: { type: string } }
+        - { name: lat,      in: query, schema: { type: number } }
+        - { name: lng,      in: query, schema: { type: number } }
+        - { name: radius_km, in: query, schema: { type: number, default: 25, maximum: 500 } }
+        - { name: status,   in: query, schema: { type: string, enum: [active, sold], default: active } }
         - { name: seller_id, in: query, schema: { type: string } }
+        - { name: ids,      in: query, schema: { type: string }, description: Comma-separated listing ids }
+        - { name: sort,     in: query, schema: { type: string, enum: [newest, price_asc, price_desc, popular] } }
       responses:
         '200':
           description: Paginated listing results
@@ -215,8 +251,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Listing'
-        '403':
-          description: Forbidden (not your listing)
+        '404':
+          description: No such listing for this seller
+        '409':
+          description: The listing was sold or changed meanwhile
 
     delete:
       summary: Delete a listing (seller or admin)
@@ -226,8 +264,8 @@ paths:
       responses:
         '204':
           description: Deleted
-        '403':
-          description: Forbidden
+        '404':
+          description: No such listing for this caller
 
   /listings/{id}/mark-sold:
     post:
@@ -240,3 +278,244 @@ paths:
       responses:
         '200':
           description: Marked as sold
+
+  /listings/categories:
+    get:
+      summary: Category tree with live counts
+      operationId: listCategories
+      responses:
+        '200':
+          description: Categories
+
+  /listings/mine:
+    get:
+      summary: The caller's own listings
+      operationId: myListings
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: status, in: query, schema: { type: string, enum: [active, sold, expired] } }
+      responses:
+        '200':
+          description: One page
+
+  /listings/mine/stats:
+    get:
+      summary: Totals for the seller dashboard
+      operationId: myStats
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Totals
+
+  /listings/favorites:
+    get:
+      summary: Favorite listings, latest first
+      operationId: listFavorites
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: One page
+
+  /listings/favorites/ids:
+    get:
+      summary: Ids of all favorites
+      operationId: listFavoriteIds
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Ids
+
+  /listings/{id}/favorite:
+    put:
+      summary: Add to favorites (idempotent)
+      operationId: addFavorite
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204':
+          description: Added
+    delete:
+      summary: Remove from favorites (idempotent)
+      operationId: removeFavorite
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204':
+          description: Removed
+
+  /listings/{id}/similar:
+    get:
+      summary: Up to eight similar live listings
+      operationId: similarListings
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Listings
+
+  /listings/{id}/renew:
+    post:
+      summary: Relist or extend by 30 days (seller only)
+      operationId: renewListing
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Renewed
+
+  /listings/{id}/report:
+    post:
+      summary: Report a listing to the moderators
+      operationId: reportListing
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [scam, prohibited, duplicate, wrong_category, offensive, other] }
+                details: { type: string, maxLength: 1000 }
+      responses:
+        '202':
+          description: Received
+
+  /offers:
+    get:
+      summary: Offers sent (buyer) or received (seller)
+      operationId: listOffers
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: role, in: query, schema: { type: string, enum: [buyer, seller], default: buyer } }
+      responses:
+        '200':
+          description: One page
+    post:
+      summary: Send an offer on a negotiable listing
+      operationId: createOffer
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [listing_id, amount]
+              properties:
+                listing_id: { type: string }
+                amount: { type: integer, minimum: 1 }
+                message: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Offer sent
+
+  /offers/{id}/{action}:
+    post:
+      summary: Accept or reject (seller), or withdraw (buyer)
+      operationId: settleOffer
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [accept, reject, withdraw] } }
+      responses:
+        '200':
+          description: Settled
+
+  /saved-searches:
+    get:
+      summary: The caller's saved searches
+      operationId: listSavedSearches
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Saved searches
+    post:
+      summary: Save a search and be notified of new matches
+      operationId: createSavedSearch
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, filters]
+              properties:
+                name: { type: string, maxLength: 80 }
+                filters: { type: object }
+      responses:
+        '201':
+          description: Saved
+
+  /saved-searches/{id}:
+    delete:
+      summary: Delete a saved search
+      operationId: deleteSavedSearch
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204':
+          description: Deleted
+
+  /moderation/reports:
+    get:
+      summary: Open reports, oldest first (admin only)
+      operationId: listReports
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: One page
+
+  /moderation/reports/{id}/resolve:
+    post:
+      summary: Dismiss a report or remove the listing (admin only)
+      operationId: resolveReport
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [dismiss, remove] }
+      responses:
+        '204':
+          description: Resolved

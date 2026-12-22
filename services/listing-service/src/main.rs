@@ -1,12 +1,13 @@
 use anyhow::Result;
 use axum::{
     http::{header, HeaderName, HeaderValue, Method},
-    routing::{get, post},
+    routing::{delete, get, post, put},
     Router,
 };
 
 use std::sync::Arc;
 use std::time::Duration;
+use tokio_util::task::TaskTracker;
 use tower::ServiceBuilder;
 use tower_http::{
     cors::{AllowOrigin, CorsLayer},
@@ -16,23 +17,30 @@ use tower_http::{
     ServiceBuilderExt,
 };
 
+mod catalog;
 mod config;
+mod consumer;
 mod db;
 mod error;
+mod events;
+mod extract;
 mod handlers;
-mod kafka;
 mod models;
+#[cfg(test)]
+mod tests;
 
 use config::Config;
-use db::mongodb::MongoRepo;
-use kafka::KafkaProducer;
+use db::Repo;
+use events::Events;
 
 pub type AppState = Arc<AppStateInner>;
 
 pub struct AppStateInner {
-    pub mongo: MongoRepo,
-    pub kafka: KafkaProducer,
+    pub repo: Repo,
+    pub events: Events,
     pub internal_service_token: String,
+    /// Work that outlives its request, finished before the process exits.
+    pub tasks: TaskTracker,
 }
 
 fn cors_origins() -> Result<Vec<HeaderValue>> {
@@ -48,32 +56,82 @@ fn cors_origins() -> Result<Vec<HeaderValue>> {
         .collect()
 }
 
+fn router(state: AppState) -> Router {
+    use handlers::{favorites, health, internal, listings, moderation, offers, saved_searches};
+
+    Router::new()
+        // ── Health ──────────────────────────────────────────────
+        .route("/health", get(health::health))
+        .route("/health/ready", get(health::ready))
+        // ── Listings ────────────────────────────────────────────
+        .route("/listings", get(listings::list).post(listings::create))
+        .route("/listings/categories", get(listings::categories))
+        .route("/listings/mine", get(listings::mine))
+        .route("/listings/mine/stats", get(listings::stats))
+        .route("/listings/favorites", get(favorites::list))
+        .route("/listings/favorites/ids", get(favorites::ids))
+        .route(
+            "/listings/:id",
+            get(listings::get_by_id)
+                .put(listings::update)
+                .delete(listings::delete),
+        )
+        .route("/listings/:id/similar", get(listings::similar))
+        .route("/listings/:id/mark-sold", post(listings::mark_sold))
+        .route("/listings/:id/renew", post(listings::renew))
+        .route("/listings/:id/report", post(listings::report))
+        .route(
+            "/listings/:id/favorite",
+            put(favorites::add).delete(favorites::remove),
+        )
+        // ── Offers ──────────────────────────────────────────────
+        .route("/offers", get(offers::list).post(offers::create))
+        .route("/offers/:id/:action", post(offers::settle))
+        // ── Saved searches ──────────────────────────────────────
+        .route(
+            "/saved-searches",
+            get(saved_searches::list).post(saved_searches::create),
+        )
+        .route("/saved-searches/:id", delete(saved_searches::delete))
+        // ── Moderation ──────────────────────────────────────────
+        .route("/moderation/reports", get(moderation::reports))
+        .route("/moderation/reports/:id/resolve", post(moderation::resolve))
+        // ── Service to service ──────────────────────────────────
+        .route("/internal/listings", get(internal::export))
+        .with_state(state)
+}
+
+async fn shutdown_signal() {
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        .expect("SIGTERM handler");
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        _ = terminate.recv() => {}
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     dotenvy::dotenv().ok();
 
-    // Logging / OTEL tracing
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| "listing_service=info,tower_http=info".into());
     tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::from_default_env()
-                .add_directive("listing_service=debug".parse()?),
-        )
+        .with_env_filter(filter)
         .json()
         .init();
 
     let cfg = Config::from_env()?;
 
-    tracing::info!("Connecting to MongoDB...");
-    let mongo = MongoRepo::new(&cfg.mongo_uri, &cfg.mongo_db).await?;
-
-    tracing::info!("Connecting to Kafka...");
-    let kafka = KafkaProducer::new(&cfg.kafka_brokers)?;
-
     let state: AppState = Arc::new(AppStateInner {
-        mongo,
-        kafka,
+        repo: Repo::connect(&cfg.mongo_uri, &cfg.mongo_db).await?,
+        events: Events::kafka(&cfg.kafka_brokers)?,
         internal_service_token: cfg.internal_service_token,
+        tasks: TaskTracker::new(),
     });
+
+    let account_events = consumer::subscribe(&cfg.kafka_brokers)?;
+    tokio::spawn(consumer::run(account_events, state.clone()));
 
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(cors_origins()?))
@@ -92,39 +150,24 @@ async fn main() -> Result<()> {
         .allow_credentials(true)
         .max_age(Duration::from_secs(600));
 
-    let app = Router::new()
-        // ── Health ──────────────────────────────────────────────
-        .route("/health", get(handlers::health::health))
-        // ── Listings ────────────────────────────────────────────
-        .route(
-            "/listings",
-            get(handlers::listing::list).post(handlers::listing::create),
-        )
-        .route(
-            "/listings/:id",
-            get(handlers::listing::get_by_id)
-                .put(handlers::listing::update)
-                .delete(handlers::listing::delete),
-        )
-        .route(
-            "/listings/:id/mark-sold",
-            post(handlers::listing::mark_sold),
-        )
-        .with_state(state)
-        .layer(
-            ServiceBuilder::new()
-                .layer(TraceLayer::new_for_http())
-                .layer(cors)
-                .layer(TimeoutLayer::new(Duration::from_secs(30)))
-                .set_x_request_id(MakeRequestUuid)
-                .propagate_x_request_id(),
-        );
+    let app = router(state.clone()).layer(
+        ServiceBuilder::new()
+            .layer(TraceLayer::new_for_http())
+            .layer(cors)
+            .layer(TimeoutLayer::new(Duration::from_secs(30)))
+            .set_x_request_id(MakeRequestUuid)
+            .propagate_x_request_id(),
+    );
 
     let addr = format!("0.0.0.0:{}", cfg.port);
-    tracing::info!("🦀 Listing Service running on {addr}");
+    tracing::info!("listing-service running on {addr}");
 
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    axum::serve(listener, app).await?;
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
 
+    state.tasks.close();
+    let _ = tokio::time::timeout(Duration::from_secs(5), state.tasks.wait()).await;
     Ok(())
 }
