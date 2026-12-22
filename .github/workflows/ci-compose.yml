@@ -33,15 +33,12 @@ jobs:
       OPENSEARCH_INITIAL_ADMIN_PASSWORD: dummy-opensearch-password-1234567890
       STRIPE_SECRET_KEY: sk_test_dummy
       STRIPE_WEBHOOK_SECRET: whsec_dummy
-      STRIPE_PUBLISHABLE_KEY: pk_test_dummy
       POSTGRES_PASSWORD: dummy-postgres-password-1234567890
       MONGO_PASSWORD: dummy-mongo-password-1234567890
       MYSQL_ROOT_PASSWORD: dummy-mysql-root-password-1234567890
       MYSQL_PASSWORD: dummy-mysql-password-1234567890
       REDIS_PASSWORD: dummy-redis-password-1234567890
       CLICKHOUSE_PASSWORD: dummy-clickhouse-password-1234567890
-      TIMESCALE_PASSWORD: dummy-timescale-password-1234567890
-      SURREALDB_PASSWORD: dummy-surreal-password-1234567890
       MINIO_ROOT_USER: dummy-minio-admin
       MINIO_ROOT_PASSWORD: dummy-minio-password-1234567890
       NEO4J_PASSWORD: dummy-neo4j-password-1234567890
@@ -112,7 +109,7 @@ jobs:
               sys.exit(1)
           PY
 
-      - name: Demo seed must require destructive confirmation
+      - name: Demo seed must require confirmation
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -121,12 +118,12 @@ jobs:
           source = Path('scripts/seed.sh').read_text(encoding='utf-8')
           required = [
               'POLYMARKET_SEED_CONFIRM',
-              'reset-demo-data',
-              'Refusing to reset demo data without explicit confirmation',
+              'add-demo-data',
+              'Refusing to add demo data without explicit confirmation',
           ]
           missing = [marker for marker in required if marker not in source]
           if missing:
-              print('seed.sh must require explicit destructive confirmation:', missing)
+              print('seed.sh must require explicit confirmation:', missing)
               sys.exit(1)
           PY
 
@@ -374,9 +371,7 @@ jobs:
               'clickhouse',
               'opensearch',
               'opensearch-dashboards',
-              'timescale',
               'neo4j',
-              'surrealdb',
               'zookeeper',
               'kafka',
               'kafka-ui',
@@ -556,37 +551,6 @@ jobs:
           if '/health' not in chat_healthcheck or '4011' not in chat_healthcheck:
               dependency_errors.append(
                   'chat-service healthcheck must use PORT 4011 /health'
-              )
-
-          surrealdb_init = services.get('surrealdb-init', {})
-          if not surrealdb_init:
-              dependency_errors.append('surrealdb-init must prepare the data volume')
-          if str(surrealdb_init.get('user')) != 'root':
-              dependency_errors.append('surrealdb-init must run as root only for chown')
-          if 'ALL' not in surrealdb_init.get('cap_drop', []):
-              dependency_errors.append('surrealdb-init must drop all capabilities')
-          if surrealdb_init.get('cap_add') != ['CHOWN']:
-              dependency_errors.append('surrealdb-init must add only CHOWN capability')
-          if surrealdb_init.get('network_mode') != 'none':
-              dependency_errors.append('surrealdb-init must not join a network')
-
-          surrealdb_service = services.get('surrealdb', {})
-          surrealdb_user = str(surrealdb_service.get('user', ''))
-          if surrealdb_user in {'', '0', '0:0', 'root'}:
-              dependency_errors.append('surrealdb must run as a non-root user')
-          surrealdb_command = surrealdb_service.get('command', [])
-          if isinstance(surrealdb_command, str):
-              surrealdb_command = surrealdb_command.split()
-          if '--auth' not in surrealdb_command:
-              dependency_errors.append('surrealdb must enable authentication')
-          surrealdb_dependency = (
-              surrealdb_service
-              .get('depends_on', {})
-              .get('surrealdb-init', {})
-          )
-          if surrealdb_dependency.get('condition') != 'service_completed_successfully':
-              dependency_errors.append(
-                  'surrealdb must wait for surrealdb-init service_completed_successfully'
               )
 
           mysql_service = services.get('mysql', {})

@@ -15,9 +15,7 @@ SERVICES=(
    "redis"
    "clickhouse"
    "opensearch"
-   "timescale"
    "neo4j"
-   "surrealdb"
    "kafka"
    "minio"
 )

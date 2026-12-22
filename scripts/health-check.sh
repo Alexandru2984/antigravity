@@ -86,7 +86,7 @@ check_http "api-gateway via nginx" "$PUBLIC_HTTP/api/health"
 
 for service in \
     postgres mongo mysql redis clickhouse opensearch opensearch-dashboards \
-    timescale neo4j surrealdb zookeeper kafka kafka-ui minio
+    neo4j zookeeper kafka kafka-ui minio
 do
     check_service infra "$service"
 done

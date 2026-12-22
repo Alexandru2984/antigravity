@@ -1,9 +1,9 @@
 # PolyMarket Makefile
-# Architecture B — Max Polyglot | 18 services | 16 languages
-.PHONY: help up up-obs up-all down down-all logs build dev frontend test lint \
-        seed db-init kafka-init init quickstart test-e2e perf-lib \
+.PHONY: help up up-obs up-all down down-all logs build dev frontend test \
+        seed admin db-init kafka-init init quickstart test-e2e perf-lib \
         clean pull ps status
 
+SHELL          := bash
 DOCKER_COMPOSE := docker compose
 INFRA          := -f infra/docker-compose.yml
 OBS            := -f infra/docker-compose.obs.yml
@@ -62,10 +62,14 @@ kafka-init: ## Create all Kafka topics
 
 init: db-init kafka-init ## Run all initialization steps
 
-seed: ## Reset and insert demo/test data (requires POLYMARKET_SEED_CONFIRM=reset-demo-data)
+seed: ## Add demo accounts and listings (requires POLYMARKET_SEED_CONFIRM=add-demo-data)
 	@echo "🌱 Seeding data..."
 	@bash scripts/seed.sh
 	@echo "✅ Data seeded."
+
+admin: ## Make a registered account an administrator (make admin EMAIL=you@example.com)
+	@docker exec -i polymarket-postgres psql -U polymarket -d polymarket_auth -v ON_ERROR_STOP=1 -v email="$(EMAIL)" \
+	  <<< "UPDATE users SET roles = '{user,admin}' WHERE email = lower(:'email') RETURNING email, roles;"
 
 ## ── Build ────────────────────────────────────────────────────────────────────
 build: ## Build all service Docker images
@@ -80,8 +84,7 @@ perf-lib: ## Build Zig perf-lib (native .so + WASM)
 	@echo "⚡ Building perf-lib..."
 	@cd libs/perf-lib && zig build
 	@cd libs/perf-lib && zig build -Dtarget=wasm32-freestanding -Doptimize=ReleaseSmall
-	@cp libs/perf-lib/zig-out/lib/perf.wasm frontend/apps/web/public/
-	@echo "✅ perf-lib built. WASM copied to frontend/public/."
+	@echo "✅ perf-lib built in libs/perf-lib/zig-out."
 
 ## ── Development ──────────────────────────────────────────────────────────────
 dev: ## Start services in dev mode (with hot reload where supported)
@@ -91,7 +94,7 @@ dev-%: ## Start a specific service (e.g. make dev-auth-service)
 	$(DOCKER_COMPOSE) $(STACK) up $*
 
 frontend: ## Start Next.js frontend dev server
-	cd frontend/apps/web && npm run dev
+	cd frontend && npm run dev
 
 ## ── Testing ──────────────────────────────────────────────────────────────────
 test: ## Run unit tests for all services
@@ -102,19 +105,8 @@ test: ## Run unit tests for all services
 test-%: ## Run tests for a specific service (e.g. make test-auth-service)
 	@bash scripts/test-service.sh $*
 
-test-e2e: ## Run end-to-end tests (requires all services running)
-	@echo "🔗 Running E2E tests..."
-	@bash scripts/test-e2e.sh
-	@echo "✅ E2E tests done."
-
-## ── Linting ──────────────────────────────────────────────────────────────────
-lint: ## Run linters for all services
-	@echo "🔍 Linting all services..."
-	@bash scripts/lint-all.sh
-	@echo "✅ Linting done."
-
-lint-%: ## Lint a specific service
-	@bash scripts/lint-service.sh $*
+test-e2e: ## Run the browser tests
+	cd frontend && npm run test:e2e
 
 ## ── Utilities ────────────────────────────────────────────────────────────────
 clean: ## Remove all build artifacts

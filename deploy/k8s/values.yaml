@@ -126,20 +126,6 @@ databases:
       - { name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT, value: "1" }
     readinessExec: ["sh", "-c", "clickhouse-client --user polymarket --password \"$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
     readyDelay: 15
-  timescale:
-    enabled: true
-    image: timescale/timescaledb:2.27.1-pg16
-    dataPath: /var/lib/postgresql/data
-    pvcSize: 2Gi
-    memLimit: 700Mi
-    ports: [{ name: pg, port: 5432 }]
-    envSecret:
-      - { name: POSTGRES_PASSWORD, key: TIMESCALE_PASSWORD }
-    env:
-      - { name: POSTGRES_USER, value: polymarket }
-      - { name: POSTGRES_DB, value: polymarket_metrics }
-      - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
-    readinessExec: ["pg_isready", "-U", "polymarket"]
   neo4j:
     enabled: true
     image: neo4j:5.18-community
@@ -158,21 +144,6 @@ databases:
       - { name: NEO4J_server_memory_heap_max__size, value: "512m" }
     readinessExec: ["sh", "-c", "cypher-shell -u neo4j -p \"$GRAPH_PW\" 'RETURN 1'"]
     readyDelay: 25
-  surrealdb:
-    enabled: true
-    image: surrealdb/surrealdb:v1.5.4
-    dataPath: /data
-    pvcSize: 1Gi
-    memLimit: 256Mi
-    ports: [{ name: ws, port: 8000 }]
-    dataPort: 8000
-    # surreal runs as uid 65532; fsGroup makes the local-path PVC writable for it.
-    securityContext: { runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532 }
-    command: ["/surreal"]
-    args: ["start", "--auth", "--user", "polymarket", "--pass", "$(SURREALDB_PASSWORD)", "file:/data/polymarket.db"]
-    envSecret:
-      - { name: SURREALDB_PASSWORD, key: SURREALDB_PASSWORD }
-    readyDelay: 10
   minio:
     enabled: true
     image: cgr.dev/chainguard/minio@sha256:bfa661bc333439608b9b8c84e97db9c9129345c03f200de971f75ab80f97f01b
@@ -556,7 +527,6 @@ services:
       - { name: NEXT_PUBLIC_API_URL, key: NEXT_PUBLIC_API_URL }
       - { name: NEXT_PUBLIC_WS_URL, key: NEXT_PUBLIC_WS_URL }
       - { name: NEXT_PUBLIC_APP_URL, key: NEXT_PUBLIC_APP_URL }
-      - { name: NEXT_PUBLIC_STRIPE_PK, key: STRIPE_PUBLISHABLE_KEY }
     env:
       - { name: NODE_ENV, value: production }
       - { name: HOSTNAME, value: "0.0.0.0" }
