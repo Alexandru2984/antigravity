@@ -46,12 +46,15 @@ on:
       - 'infra/docker-compose.services.yml'
       - '.github/workflows/ci-polyglot-mesh.yml'
 
+permissions:
+  contents: read
+
 jobs:
   matrix-coverage:
     name: Matrix coverage guard
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Matrix must match compose services
         env:
           POLYGLOT_MESH_SERVICES: |
@@ -136,6 +139,6 @@ jobs:
           - swift-service
           - zig-service
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Build Docker image
         run: docker build -t polymarket/${{ matrix.service }}:${{ github.sha }} services/${{ matrix.service }}/

@@ -16,7 +16,7 @@ jobs:
     name: Tracked Secret File Guard
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Block tracked runtime secrets and TLS keys
         run: |
           python3 - <<'PY'
@@ -52,7 +52,7 @@ jobs:
     name: Internal Header Trust Guard
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: User context headers must require internal service token
         run: |
           python3 - <<'PY'
@@ -113,7 +113,7 @@ jobs:
     name: CORS Header Guard
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: CORS must not expose internal user headers
         run: |
           python3 - <<'PY'
@@ -154,7 +154,7 @@ jobs:
     name: Security CI Guardrails
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Dependency audits must fail closed
         run: |
           python3 - <<'PY'
@@ -208,7 +208,7 @@ jobs:
           - admin-panel
           - frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Build image to scan
         env:
           SERVICE: ${{ matrix.service }}
@@ -231,7 +231,7 @@ jobs:
           limit-severities-for-sarif: true
           exit-code: 1
       - name: Upload results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: trivy-${{ matrix.service }}.sarif
@@ -243,7 +243,7 @@ jobs:
     container:
       image: returntocorp/semgrep
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Run Semgrep
         run: |
           semgrep scan \
@@ -254,7 +254,7 @@ jobs:
             --sarif > semgrep.sarif \
             --error \
             services/ libs/ frontend/
-      - uses: github/codeql-action/upload-sarif@v4
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: semgrep.sarif
@@ -263,10 +263,10 @@ jobs:
     name: Dependency Security Checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Node.js / frontend
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
       - name: npm audit (gateway)
@@ -275,14 +275,14 @@ jobs:
         run: cd frontend && npm audit --audit-level=high
 
       # Rust
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: cargo-audit (listing)
         run: |
           cargo install cargo-audit
           cd services/listing-service && cargo audit
 
       # Python
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - name: pip-audit (analytics + ml)
@@ -296,7 +296,7 @@ jobs:
           pip-audit -r /tmp/ml-requirements.txt
 
       # PHP
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           tools: composer:v2
@@ -307,10 +307,10 @@ jobs:
     name: Secret Detection (Gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: Gitleaks scan
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
