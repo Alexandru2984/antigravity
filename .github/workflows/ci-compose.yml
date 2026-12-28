@@ -26,6 +26,9 @@ on:
       - 'services/*/Dockerfile'
       - '.github/workflows/ci-compose.yml'
 
+permissions:
+  contents: read
+
 jobs:
   compose-config:
     runs-on: ubuntu-latest
@@ -56,7 +59,7 @@ jobs:
       CORS_ORIGINS: https://polyglot.micutu.com
       POLYGLOT_MESH_ENABLED: "true"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Root compose must stay removed
         run: test ! -e docker-compose.yml
